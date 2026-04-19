@@ -1,49 +1,78 @@
 package com.ims.data
 
-import com.ims.data.models.Exam
-import com.ims.data.models.ExamResult
-import com.ims.data.models.Student
-import com.ims.data.models.User
-import com.ims.data.models.UserRole
+import android.util.Log
+import com.ims.data.models.*
 
 object AppState {
     var currentUser: User? = null
-    val examResults: MutableList<ExamResult> = MockData.examResults.toMutableList()
-    val students: MutableList<Student> = MockData.students.toMutableList()
-    val exams: MutableList<Exam> = MockData.exams.toMutableList()
+
+    val examResults: MutableList<ExamResult> by lazy {
+        MockData.examResults.toMutableList()
+    }
+    val students: MutableList<Student> by lazy {
+        MockData.students.toMutableList()
+    }
+    val exams: MutableList<Exam> by lazy {
+        MockData.exams.toMutableList()
+    }
 
     fun login(email: String, password: String): User? {
-        val trimmedEmail = email.trim().lowercase()
-        val trimmedPassword = password.trim()
-        val user = MockData.users.find { 
-            it.email.trim().lowercase() == trimmedEmail && 
-            it.password.trim() == trimmedPassword 
+        return try {
+            val trimmed = email.trim().lowercase()
+            val pass = password.trim()
+            val user = MockData.users.find {
+                it.email.trim().lowercase() == trimmed &&
+                it.password.trim() == pass
+            }
+            currentUser = user
+            user
+        } catch (e: Exception) {
+            Log.e("IMS_LOGIN", "Login error: ${e.message}", e)
+            null
         }
-        currentUser = user
-        return user
     }
 
     fun loginAsRole(role: UserRole): User {
-        return MockData.users.firstOrNull { it.role == role }
-            ?: MockData.users.first()
+        return try {
+            val user = MockData.users.first { it.role == role }
+            currentUser = user
+            user
+        } catch (e: Exception) {
+            MockData.users.first().also { currentUser = it }
+        }
     }
 
-    fun logout() { 
-        currentUser = null 
-    }
+    fun logout() { currentUser = null }
 
     fun saveMarks(examId: String, studentId: String, marks: Int) {
-        val index = examResults.indexOfFirst { 
-            it.examId == examId && it.studentId == studentId 
+        val index = examResults.indexOfFirst {
+            it.examId == examId && it.studentId == studentId
         }
         if (index >= 0) {
             examResults[index] = examResults[index].copy(marksObtained = marks)
         }
     }
 
+    // Generate roll number based on branch
+    fun generateStudentId(batchId: String): String {
+        val prefix = when (batchId) {
+            "CSE", "CSD" -> "2024101"
+            "ECE", "ECD" -> "2024102"
+            "CHD"        -> "2024103"
+            "CND"        -> "2024104"
+            "CLD"        -> "2024105"
+            "CGD"        -> "2024106"
+            else         -> "2024101"
+        }
+        val existing = students
+            .filter { it.id.startsWith(prefix) }
+            .mapNotNull { it.id.removePrefix(prefix).toIntOrNull() }
+            .maxOrNull() ?: 0
+        return "$prefix${(existing + 1).toString().padStart(3, '0')}"
+    }
+
     fun addStudent(student: Student) {
         students.add(student)
-        // auto-add pending results for all existing exams of that batch
         exams.filter { it.batchId == student.batchId }.forEach { exam ->
             examResults.add(
                 ExamResult(exam.id, student.id, student.name, null, exam.maxMarks)
@@ -53,7 +82,6 @@ object AppState {
 
     fun addExam(exam: Exam) {
         exams.add(exam)
-        // auto-add pending results for all students in that batch
         students.filter { it.batchId == exam.batchId }.forEach { student ->
             examResults.add(
                 ExamResult(exam.id, student.id, student.name, null, exam.maxMarks)
@@ -61,10 +89,53 @@ object AppState {
         }
     }
 
-    fun generateStudentId(): String {
-        val lastNum = students
-            .mapNotNull { it.id.split("-").lastOrNull()?.toIntOrNull() }
-            .maxOrNull() ?: 0
-        return "IMS-2025-${(lastNum + 1).toString().padStart(3, '0')}"
+    // Returns list of conflicting exam names for a given batch+date+startTime+endTime
+    fun checkTimeConflict(
+        batchId: String,
+        date: String,
+        startTime: String,
+        endTime: String,
+        excludeExamId: String = ""
+    ): List<String> {
+        fun timeToMinutes(t: String): Int {
+            return try {
+                val clean = t.trim().uppercase()
+                val isPM = clean.endsWith("PM")
+                val isAM = clean.endsWith("AM")
+                val timePart = clean.removeSuffix("PM").removeSuffix("AM").trim()
+                val parts = timePart.split(":")
+                var hours = parts[0].trim().toInt()
+                val minutes = if (parts.size > 1) parts[1].trim().toInt() else 0
+                if (isPM && hours != 12) hours += 12
+                if (isAM && hours == 12) hours = 0
+                hours * 60 + minutes
+            } catch (e: Exception) { -1 }
+        }
+
+        val newStart = timeToMinutes(startTime)
+        val newEnd = timeToMinutes(endTime)
+        if (newStart < 0 || newEnd < 0 || newStart >= newEnd) return emptyList()
+
+        return exams.filter { exam ->
+            exam.id != excludeExamId &&
+            exam.batchId == batchId &&
+            exam.date.trim().equals(date.trim(), ignoreCase = true) &&
+            run {
+                val eStart = timeToMinutes(exam.startTime)
+                val eEnd = timeToMinutes(exam.endTime)
+                eStart >= 0 && eEnd >= 0 &&
+                newStart < eEnd && newEnd > eStart
+            }
+        }.map { it.name }
+    }
+
+    fun getExamStatus(examId: String): String {
+        val results = examResults.filter { it.examId == examId }
+        return when {
+            results.isEmpty() -> "Upcoming"
+            results.all { it.marksObtained != null } -> "Completed"
+            results.any { it.marksObtained != null } -> "Ongoing"
+            else -> "Upcoming"
+        }
     }
 }

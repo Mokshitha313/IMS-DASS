@@ -32,6 +32,12 @@ fun EnterMarksScreen(
 ) {
     val exam = AppState.exams.find { it.id == examId } ?: return
     val results = AppState.examResults.filter { it.examId == examId }
+    val examStatus = when {
+        results.isEmpty() -> "Upcoming"
+        results.all { it.marksObtained != null } -> "Completed"
+        results.any { it.marksObtained != null } -> "Ongoing"
+        else -> "Upcoming"
+    }
     
     val marksMap = remember { mutableStateMapOf<String, String>() }
     
@@ -128,6 +134,46 @@ fun EnterMarksScreen(
                     Text("${exam.subjectName} • ${exam.batchName}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text("Date: ${exam.date} | Max Marks: ${exam.maxMarks}", color = Color.White.copy(alpha=0.8f), fontSize = 14.sp)
+                }
+            }
+            
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = when (examStatus) {
+                        "Completed" -> Color(0xFFE8F5E9)
+                        "Ongoing" -> Color(0xFFFFF8E1)
+                        else -> Color(0xFFE3F2FD)
+                    }
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Status: $examStatus",
+                        color = when (examStatus) {
+                            "Completed" -> IMSGreen
+                            "Ongoing" -> IMSAmber
+                            else -> Color(0xFF1565C0)
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when (examStatus) {
+                            "Completed" -> "All marks entered"
+                            "Ongoing" -> "Some marks pending"
+                            else -> "No marks entered yet"
+                        },
+                        color = IMSGray,
+                        fontSize = 12.sp
+                    )
                 }
             }
             

@@ -7,7 +7,9 @@ data class Exam(
     val subjectName: String,
     val batchId: String,
     val batchName: String,
-    val date: String,          // "10 May 2025"
+    val date: String,
     val maxMarks: Int,
-    val type: String           // "Mid Semester", "Unit Test", "Final Exam"
+    val type: String,
+    val startTime: String = "",
+    val endTime: String = ""
 )

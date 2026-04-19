@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -36,6 +38,7 @@ fun DashboardScreen(navController: NavController) {
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showManageDialog by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
+    var showNewsOnLogin by remember { mutableStateOf(true) }
 
     // Settings state
     var selectedLanguage by remember { mutableStateOf("English") }
@@ -44,6 +47,11 @@ fun DashboardScreen(navController: NavController) {
     var selectedTimezone by remember { mutableStateOf("IST (UTC+5:30)") }
     var selectedGrading by remember { mutableStateOf("Marks (0-100)") }
     var autoUniqueId by remember { mutableStateOf(true) }
+    var selectedCgpaScale by remember { mutableStateOf("10 Point") }
+    var passMarkPercent by remember { mutableStateOf("40") }
+
+    // Manage state
+    var manageTab by remember { mutableStateOf(0) }
 
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 0..11 -> "Good Morning"
@@ -66,6 +74,44 @@ fun DashboardScreen(navController: NavController) {
         }.take(4)
     }
 
+    if (showNewsOnLogin) {
+        LaunchedEffect(Unit) {
+            // Auto dismiss after showing logic could go here
+        }
+        AlertDialog(
+            onDismissRequest = { showNewsOnLogin = false },
+            title = {
+                Text("📢 Latest News", fontWeight = FontWeight.Bold,
+                    color = IMSNavy, fontSize = 18.sp)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MockData.announcements.forEach { news ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFE8EAF6)),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(news.title, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp, color = IMSTextPrimary)
+                                Text(news.description, fontSize = 12.sp,
+                                    color = IMSTextSecondary)
+                                Text(news.date, fontSize = 11.sp, color = IMSGray)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNewsOnLogin = false }) {
+                    Text("Got it", color = IMSNavy, fontWeight = FontWeight.Bold)
+                }
+            },
+            containerColor = Color.White
+        )
+    }
+
     if (showSettingsDialog) {
         Dialog(onDismissRequest = { showSettingsDialog = false }) {
             Card(
@@ -73,43 +119,203 @@ fun DashboardScreen(navController: NavController) {
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Settings", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = IMSTextPrimary)
-                    Spacer(Modifier.height(16.dp))
-                    SettingDropdownRow("Language", listOf("English", "Hindi", "Telugu"), selectedLanguage) { selectedLanguage = it }
-                    Spacer(Modifier.height(12.dp))
-                    SettingDropdownRow("Country", listOf("India", "USA", "UK"), selectedCountry) { selectedCountry = it }
-                    Spacer(Modifier.height(12.dp))
-                    SettingDropdownRow("Currency", listOf("INR (₹)", "USD ($)", "GBP (£)"), selectedCurrency) { selectedCurrency = it }
-                    Spacer(Modifier.height(12.dp))
-                    SettingDropdownRow("Timezone", listOf("IST (UTC+5:30)", "UTC", "PST"), selectedTimezone) { selectedTimezone = it }
-                    Spacer(Modifier.height(12.dp))
-                    SettingDropdownRow("Grading", listOf("Marks (0-100)", "GPA (0.0-4.0)", "Letter (A-F)"), selectedGrading) { selectedGrading = it }
-                    Spacer(Modifier.height(16.dp))
+                Column(
+                    modifier = Modifier
+                        .padding(20.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Auto-generate Student IDs", color = IMSTextPrimary, fontWeight = FontWeight.Medium)
+                        Text("⚙ General Settings",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp, color = IMSNavy)
+                        IconButton(onClick = { showSettingsDialog = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close",
+                                tint = IMSGray)
+                        }
+                    }
+    
+                    Spacer(Modifier.height(12.dp))
+    
+                    // ── LANGUAGE & REGION ──
+                    SectionHeader("🌍 Language & Region")
+                    Spacer(Modifier.height(8.dp))
+    
+                    SettingDropdownRow("Language",
+                        listOf("English", "Hindi", "Telugu", "Tamil", "Kannada"),
+                        selectedLanguage) { selectedLanguage = it }
+                    Spacer(Modifier.height(6.dp))
+                    SettingDropdownRow("Country",
+                        listOf("India", "USA", "UK", "Australia", "Singapore"),
+                        selectedCountry) { selectedCountry = it }
+                    Spacer(Modifier.height(6.dp))
+                    SettingDropdownRow("Currency",
+                        listOf("INR (₹)", "USD ($)", "GBP (£)", "AUD (A$)"),
+                        selectedCurrency) { selectedCurrency = it }
+                    Spacer(Modifier.height(6.dp))
+                    SettingDropdownRow("Timezone",
+                        listOf("IST (UTC+5:30)", "UTC (UTC+0)",
+                               "EST (UTC-5)", "PST (UTC-8)"),
+                        selectedTimezone) { selectedTimezone = it }
+    
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = IMSLightGray)
+                    Spacer(Modifier.height(12.dp))
+    
+                    // ── GRADING SYSTEM ──
+                    SectionHeader("📊 Grading System")
+                    Spacer(Modifier.height(8.dp))
+    
+                    SettingDropdownRow("Grading Method",
+                        listOf("Marks (0-100)", "GPA (0-10)",
+                               "CGPA (0-4)", "Letter Grade (CCE)"),
+                        selectedGrading) { selectedGrading = it }
+                    Spacer(Modifier.height(6.dp))
+                    SettingDropdownRow("CGPA Scale",
+                        listOf("10 Point", "4 Point"),
+                        selectedCgpaScale) { selectedCgpaScale = it }
+                    Spacer(Modifier.height(8.dp))
+    
+                    // Pass mark as editable field
+                    OutlinedTextField(
+                        value = passMarkPercent,
+                        onValueChange = { if (it.length <= 3) passMarkPercent = it },
+                        label = { Text("Pass Mark %", color = IMSGray) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = IMSTextPrimary,
+                            unfocusedTextColor = IMSTextPrimary,
+                            focusedBorderColor = IMSNavy,
+                            unfocusedBorderColor = IMSGray,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            cursorColor = IMSNavy
+                        )
+                    )
+    
+                    Spacer(Modifier.height(8.dp))
+    
+                    // Auto ID toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-generate Unique IDs",
+                                color = IMSTextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp)
+                            Text("Format: 2024101001 (branch-based)",
+                                fontSize = 11.sp, color = IMSGray)
+                        }
                         Switch(
                             checked = autoUniqueId,
                             onCheckedChange = { autoUniqueId = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = IMSNavy, checkedTrackColor = IMSNavy.copy(alpha = 0.5f))
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = IMSNavy)
                         )
                     }
-                    Spacer(Modifier.height(24.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showSettingsDialog = false }) {
-                            Text("Cancel", color = IMSGray)
+    
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = IMSLightGray)
+                    Spacer(Modifier.height(12.dp))
+    
+                    // ── SMS ALERTS ──
+                    SectionHeader("📱 SMS Module")
+                    Spacer(Modifier.height(8.dp))
+                    var smsGroupMessage by remember { mutableStateOf("") }
+                    var smsSingleRollNo by remember { mutableStateOf("") }
+                    var selectedSmsType by remember { mutableStateOf("Group") }
+    
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Group", "Single").forEach { type ->
+                            FilterChip(
+                                selected = selectedSmsType == type,
+                                onClick = { selectedSmsType = type },
+                                label = { Text(type, fontSize = 13.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IMSNavy,
+                                    selectedLabelColor = Color.White,
+                                    labelColor = IMSTextPrimary
+                                )
+                            )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = { showSettingsDialog = false },
-                            colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
-                        ) {
-                            Text("Save", color = Color.White)
-                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+    
+                    if (selectedSmsType == "Single") {
+                        OutlinedTextField(
+                            value = smsSingleRollNo,
+                            onValueChange = { smsSingleRollNo = it },
+                            label = { Text("Roll Number / ID", color = IMSGray) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = IMSTextPrimary,
+                                unfocusedTextColor = IMSTextPrimary,
+                                focusedBorderColor = IMSNavy,
+                                unfocusedBorderColor = IMSGray,
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            )
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+    
+                    OutlinedTextField(
+                        value = smsGroupMessage,
+                        onValueChange = { smsGroupMessage = it },
+                        label = {
+                            Text(
+                                if (selectedSmsType == "Group")
+                                    "Message to all students"
+                                else "Message to student",
+                                color = IMSGray)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(90.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = IMSTextPrimary,
+                            unfocusedTextColor = IMSTextPrimary,
+                            focusedBorderColor = IMSNavy,
+                            unfocusedBorderColor = IMSGray,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { /* SMS stub */ smsGroupMessage = "" },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
+                    ) {
+                        Icon(Icons.Default.Sms, contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Send Alert", color = Color.White)
+                    }
+    
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { showSettingsDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
+                    ) {
+                        Text("Save Settings", color = Color.White,
+                            fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -123,17 +329,272 @@ fun DashboardScreen(navController: NavController) {
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text("Manage Modules", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = IMSTextPrimary)
-                    Spacer(Modifier.height(16.dp))
-                    Text("Module management is restricted to Administrators.", color = IMSGray, fontSize = 14.sp)
-                    Spacer(Modifier.height(24.dp))
-                    Button(
-                        onClick = { showManageDialog = false },
-                        colors = ButtonDefaults.buttonColors(containerColor = IMSNavy),
-                        modifier = Modifier.align(Alignment.End)
+                Column(modifier = Modifier.padding(0.dp)) {
+                    // Header
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(IMSNavy,
+                                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                            .padding(16.dp)
                     ) {
-                        Text("Close", color = Color.White)
+                        Text("Manage Institute",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp)
+                    }
+    
+                    // Tab row
+                    TabRow(
+                        selectedTabIndex = manageTab,
+                        containerColor = Color.White,
+                        contentColor = IMSNavy
+                    ) {
+                        listOf("Batches", "Courses", "Transfers").forEachIndexed { i, t ->
+                            Tab(selected = manageTab == i,
+                                onClick = { manageTab = i },
+                                text = {
+                                    Text(t, fontSize = 12.sp,
+                                        color = if (manageTab == i) IMSNavy else IMSGray,
+                                        fontWeight = if (manageTab == i)
+                                            FontWeight.Bold else FontWeight.Normal)
+                                }
+                            )
+                        }
+                    }
+    
+                    Column(
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        when (manageTab) {
+                            0 -> {
+                                // BATCHES TAB
+                                Text("Current Batches",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IMSNavy, fontSize = 14.sp)
+                                Spacer(Modifier.height(8.dp))
+                                MockData.batches.forEach { batch ->
+                                    val count = AppState.students.count {
+                                        it.batchId == batch.id }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color(0xFFE8EAF6)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(batch.id.take(2),
+                                                    color = IMSNavy,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp)
+                                            }
+                                            Spacer(Modifier.width(10.dp))
+                                            Column {
+                                                Text(batch.name,
+                                                    color = IMSTextPrimary,
+                                                    fontWeight = FontWeight.Medium)
+                                                Text("$count students",
+                                                    color = IMSGray, fontSize = 12.sp)
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = Color(0xFFE8F5E9)
+                                        ) {
+                                            Text("Active",
+                                                modifier = Modifier.padding(
+                                                    horizontal = 8.dp, vertical = 3.dp),
+                                                fontSize = 11.sp, color = IMSGreen)
+                                        }
+                                    }
+                                    HorizontalDivider(color = IMSLightGray)
+                                }
+                            }
+                            1 -> {
+                                // COURSES TAB
+                                Text("Available Courses",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IMSNavy, fontSize = 14.sp)
+                                Spacer(Modifier.height(8.dp))
+                                val courseIcons = listOf(
+                                    Icons.Default.Computer,
+                                    Icons.Default.Science,
+                                    Icons.Default.MenuBook,
+                                    Icons.Default.Hub,
+                                    Icons.Default.Psychology,
+                                    Icons.Default.ModelTraining
+                                )
+                                MockData.courses.forEachIndexed { i, course ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    Color(0xFFE3F2FD)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                courseIcons.getOrElse(i) {
+                                                    Icons.Default.Book },
+                                                contentDescription = null,
+                                                tint = Color(0xFF1565C0),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(course,
+                                            color = IMSTextPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 14.sp)
+                                    }
+                                    HorizontalDivider(color = IMSLightGray)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                // Electives note
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = Color(0xFFFFF8E1)),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("⭐ Electives: Students can choose "
+                                        + "optional subjects within their batch.",
+                                        modifier = Modifier.padding(10.dp),
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF795548))
+                                }
+                            }
+                            2 -> {
+                                // BATCH TRANSFER TAB
+                                Text("Batch Transfer",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IMSNavy, fontSize = 14.sp)
+                                Spacer(Modifier.height(4.dp))
+                                Text("Transfer a student to a different batch.",
+                                    fontSize = 12.sp, color = IMSGray)
+                                Spacer(Modifier.height(12.dp))
+    
+                                var transferStudentId by remember { mutableStateOf("") }
+                                var transferToBatch by remember { mutableStateOf("CSE") }
+                                var transferDropdown by remember { mutableStateOf(false) }
+                                var transferResult by remember { mutableStateOf("") }
+    
+                                OutlinedTextField(
+                                    value = transferStudentId,
+                                    onValueChange = { transferStudentId = it },
+                                    label = { Text("Student Roll No.", color = IMSGray) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    singleLine = true,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = IMSTextPrimary,
+                                        unfocusedTextColor = IMSTextPrimary,
+                                        focusedBorderColor = IMSNavy,
+                                        unfocusedBorderColor = IMSGray,
+                                        focusedContainerColor = Color.White,
+                                        unfocusedContainerColor = Color.White
+                                    )
+                                )
+                                Spacer(Modifier.height(8.dp))
+    
+                                ExposedDropdownMenuBox(
+                                    expanded = transferDropdown,
+                                    onExpandedChange = { transferDropdown = it }
+                                ) {
+                                    OutlinedTextField(
+                                        value = "Transfer to: $transferToBatch",
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        trailingIcon = {
+                                            ExposedDropdownMenuDefaults
+                                                .TrailingIcon(expanded = transferDropdown)
+                                        },
+                                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedTextColor = IMSTextPrimary,
+                                            unfocusedTextColor = IMSTextPrimary,
+                                            focusedBorderColor = IMSNavy,
+                                            unfocusedBorderColor = IMSGray,
+                                            focusedContainerColor = Color.White,
+                                            unfocusedContainerColor = Color.White
+                                        )
+                                    )
+                                    ExposedDropdownMenu(
+                                        expanded = transferDropdown,
+                                        onDismissRequest = { transferDropdown = false }
+                                    ) {
+                                        MockData.batches.forEach { b ->
+                                            DropdownMenuItem(
+                                                text = { Text(b.name, color = IMSTextPrimary) },
+                                                onClick = {
+                                                    transferToBatch = b.id
+                                                    transferDropdown = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+    
+                                if (transferResult.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(transferResult,
+                                        color = if (transferResult.startsWith("✓"))
+                                            IMSGreen else IMSRed,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium)
+                                }
+    
+                                Spacer(Modifier.height(12.dp))
+                                Button(
+                                    onClick = {
+                                        val idx = AppState.students.indexOfFirst {
+                                            it.id == transferStudentId.trim()
+                                        }
+                                        if (idx < 0) {
+                                            transferResult = "✗ Student not found"
+                                        } else {
+                                            val s = AppState.students[idx]
+                                            AppState.students[idx] = s.copy(
+                                                batchId = transferToBatch)
+                                            transferResult =
+                                                "✓ ${s.name} transferred to $transferToBatch"
+                                            transferStudentId = ""
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = IMSNavy)
+                                ) {
+                                    Text("Transfer Student", color = Color.White,
+                                        fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+    
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { showManageDialog = false },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Close", color = IMSGray)
+                        }
                     }
                 }
             }
@@ -160,22 +621,57 @@ fun DashboardScreen(navController: NavController) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showProfileMenu = true }) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Profile", tint = Color.White)
-                    }
-                    DropdownMenu(
-                        expanded = showProfileMenu,
-                        onDismissRequest = { showProfileMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Logout") },
-                            onClick = {
-                                showProfileMenu = false
-                                navController.navigate(com.ims.navigation.Screen.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
-                                }
-                            }
+                    IconButton(onClick = { showSettingsDialog = true }) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = "Settings",
+                            tint = Color.White
                         )
+                    }
+                    // existing notification/profile icon button stays here
+                    IconButton(onClick = { showProfileMenu = true }) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.3f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                user?.name?.take(1) ?: "U",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showProfileMenu,
+                            onDismissRequest = { showProfileMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(user?.name ?: "", color = IMSTextPrimary,
+                                    fontWeight = FontWeight.SemiBold) },
+                                onClick = {}
+                            )
+                            DropdownMenuItem(
+                                text = { Text(user?.role?.name ?: "", color = IMSGray,
+                                    fontSize = 13.sp) },
+                                onClick = {}
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Logout", color = IMSRed) },
+                                onClick = {
+                                    AppState.logout()
+                                    navController.navigate("login") {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Logout, contentDescription = null, tint = IMSRed)
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -183,16 +679,6 @@ fun DashboardScreen(navController: NavController) {
                     titleContentColor = Color.White
                 )
             )
-        },
-        floatingActionButton = {
-            if (user?.role == UserRole.ADMIN) {
-                FloatingActionButton(
-                    onClick = { navController.navigate("add_student") },
-                    containerColor = IMSNavy
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = "Add Student", tint = Color.White)
-                }
-            }
         }
     ) { paddingValues ->
         LazyColumn(
@@ -207,20 +693,20 @@ fun DashboardScreen(navController: NavController) {
                         .fillMaxWidth()
                         .padding(16.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = IMSNavy),
                     elevation = CardDefaults.cardElevation(4.dp)
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
                             "$greeting, ${user?.name?.split(" ")?.firstOrNull() ?: "User"} 👋",
-                            color = IMSTextPrimary,
+                            color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "${user?.institution ?: "IIIT Hyderabad"} • April 2026",
-                            color = IMSGray,
+                            color = Color.White.copy(alpha = 0.8f),
                             fontSize = 13.sp
                         )
                         Spacer(Modifier.height(12.dp))
@@ -362,40 +848,7 @@ fun DashboardScreen(navController: NavController) {
                 }
             }
 
-            // Quick Actions (Admin only)
-            if (user?.role == UserRole.ADMIN) {
-                item {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text("Quick Actions", fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp, color = IMSTextPrimary)
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            QuickActionButton(
-                                icon = Icons.Default.PersonAdd,
-                                label = "Add Student",
-                                modifier = Modifier.weight(1f),
-                                onClick = { navController.navigate("add_student") }
-                            )
-                            QuickActionButton(
-                                icon = Icons.Default.Add,
-                                label = "Add Exam",
-                                modifier = Modifier.weight(1f),
-                                onClick = { navController.navigate("add_exam") }
-                            )
-                            QuickActionButton(
-                                icon = Icons.Default.Settings,
-                                label = "Settings",
-                                modifier = Modifier.weight(1f),
-                                onClick = { showSettingsDialog = true }
-                            )
-                        }
-                        Spacer(Modifier.height(16.dp))
-                    }
-                }
-            }
+            // Quick Actions removed
 
             // Modules
             item {
@@ -522,45 +975,18 @@ data class ModuleItem(
 fun StatChip(text: String) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = Color.White.copy(alpha = 0.2f)
+        color = Color.White.copy(alpha = 0.3f)
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             color = Color.White,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Bold
         )
     }
 }
 
-@Composable
-fun QuickActionButton(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(2.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(icon, contentDescription = null, tint = IMSNavy,
-                modifier = Modifier.size(24.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(label, fontSize = 11.sp, color = IMSNavy,
-                fontWeight = FontWeight.Medium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-    }
-}
 
 @Composable
 fun ModuleCard(
@@ -663,4 +1089,11 @@ fun SettingDropdownRow(
             }
         }
     }
+}
+
+@Composable
+fun SectionHeader(title: String) {
+    Text(title, fontWeight = FontWeight.Bold,
+        fontSize = 13.sp, color = IMSGray,
+        letterSpacing = 0.5.sp)
 }

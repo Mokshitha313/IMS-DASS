@@ -10,8 +10,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FilterList
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.ims.data.AppState
 import com.ims.data.MockData
 import com.ims.data.models.UserRole
@@ -36,33 +39,33 @@ import kotlinx.coroutines.launch
 @Composable
 fun StudentDetailsScreen(navController: NavController) {
     var searchQuery by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf("All") }
-    var showAdvancedFilter by remember { mutableStateOf(false) }
-    var filterCategory by remember { mutableStateOf("All") }
+    
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var selectedBatchFilter by remember { mutableStateOf("All") }
     var filterStatus by remember { mutableStateOf("All") }
-    var filterBatch by remember { mutableStateOf("All") }
     var sortBy by remember { mutableStateOf("Name A-Z") }
 
-    val filters = listOf("All", "Batch A", "Batch B", "Active", "Former")
     val currentUser = AppState.currentUser
-
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
-    val displayedStudents = remember(searchQuery, filterBatch, filterCategory,
-        filterStatus, sortBy) {
+    val displayedStudents = remember(
+        searchQuery, selectedBatchFilter, filterStatus, sortBy
+    ) {
         var list = AppState.students.toList()
         if (searchQuery.length >= 1) {
             list = list.filter {
                 it.name.contains(searchQuery, ignoreCase = true) ||
-                it.id.contains(searchQuery, ignoreCase = true)
+                it.id.contains(searchQuery, ignoreCase = true) ||
+                it.email.contains(searchQuery, ignoreCase = true)
             }
         }
-        if (filterBatch != "All") list = list.filter {
-            (if (filterBatch == "Batch A") "batchA" else "batchB") == it.batchId
+        if (selectedBatchFilter != "All") {
+            list = list.filter { it.batchId == selectedBatchFilter }
         }
-        if (filterCategory != "All") list = list.filter { it.category == filterCategory }
-        if (filterStatus != "All") list = list.filter { it.status == filterStatus }
+        if (filterStatus != "All") {
+            list = list.filter { it.status == filterStatus }
+        }
         list = when (sortBy) {
             "Name Z-A" -> list.sortedByDescending { it.name }
             "ID Asc" -> list.sortedBy { it.id }
@@ -73,7 +76,123 @@ fun StudentDetailsScreen(navController: NavController) {
     }
 
     val groupedStudents = displayedStudents.groupBy { it.batchId }
-    val batchNames = MockData.batches.associateBy({ it.id }, { it.name })
+
+    if (showFilterDialog) {
+        Dialog(onDismissRequest = { showFilterDialog = false }) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(20.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Filter Students",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp, color = IMSNavy)
+                        TextButton(onClick = {
+                            selectedBatchFilter = "All"
+                            filterStatus = "All"
+                            sortBy = "Name A-Z"
+                        }) { Text("Reset", color = IMSRed) }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text("Batch", fontWeight = FontWeight.SemiBold,
+                        color = IMSTextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    val batchOptions = listOf("All") + MockData.batches.map { it.id }
+                    batchOptions.chunked(4).forEach { rowItems ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            rowItems.forEach { batch ->
+                                FilterChip(
+                                    selected = selectedBatchFilter == batch,
+                                    onClick = { selectedBatchFilter = batch },
+                                    label = { Text(batch, fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
+                                )
+                            }
+                            repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text("Status", fontWeight = FontWeight.SemiBold,
+                        color = IMSTextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("All","Active","Former").forEach { status ->
+                            FilterChip(
+                                selected = filterStatus == status,
+                                onClick = { filterStatus = status },
+                                label = { Text(status, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IMSNavy,
+                                    selectedLabelColor = Color.White,
+                                    labelColor = IMSTextPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text("Sort By", fontWeight = FontWeight.SemiBold,
+                        color = IMSTextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Name A-Z","Name Z-A","ID Asc","ID Desc").forEach { sort ->
+                            FilterChip(
+                                selected = sortBy == sort,
+                                onClick = { sortBy = sort },
+                                label = { Text(sort, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IMSNavy,
+                                    selectedLabelColor = Color.White,
+                                    labelColor = IMSTextPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { showFilterDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
+                    ) {
+                        Text("Apply Filters", color = Color.White,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    val activeFilters = listOf(
+        selectedBatchFilter != "All",
+        filterStatus != "All",
+        sortBy != "Name A-Z"
+    ).count { it }
 
     Scaffold(
         containerColor = Color.White,
@@ -87,26 +206,36 @@ fun StudentDetailsScreen(navController: NavController) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showAdvancedFilter = !showAdvancedFilter }) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Filter",
-                            tint = Color.White)
+                    BadgedBox(
+                        badge = {
+                            if (activeFilters > 0) {
+                                Badge(containerColor = Color.Red) {
+                                    Text("$activeFilters", color = Color.White, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    ) {
+                        IconButton(onClick = { showFilterDialog = true }) {
+                            Icon(Icons.Default.FilterList, contentDescription = "Filter",
+                                tint = Color.White)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = IMSNavy)
             )
         },
         floatingActionButton = {
-            if (currentUser?.role == UserRole.ADMIN) {
+            if (AppState.currentUser?.role == UserRole.ADMIN ||
+                AppState.currentUser?.role == UserRole.TEACHER) {
                 FloatingActionButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Full admission form coming soon!")
-                        }
-                    },
-                    containerColor = IMSNavy,
-                    contentColor = Color.White
+                    onClick = { navController.navigate("add_student") },
+                    containerColor = IMSNavy
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add")
+                    Icon(
+                        Icons.Default.PersonAdd,
+                        contentDescription = "Add Student",
+                        tint = Color.White
+                    )
                 }
             }
         }
@@ -139,95 +268,31 @@ fun StudentDetailsScreen(navController: NavController) {
                 singleLine = true
             )
 
-            // Filter Tabs
-            Row(
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(10.dp),
+                elevation = CardDefaults.cardElevation(1.dp)
             ) {
-                filters.forEach { filter ->
-                    val isSelected = selectedFilter == filter
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedFilter = filter },
-                        label = { Text(filter) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = IMSNavy,
-                            selectedLabelColor = Color.White,
-                            containerColor = Color.White,
-                            labelColor = IMSNavy
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            borderColor = IMSNavy,
-                            enabled = true,
-                            selected = isSelected
-                        )
-                    )
-                }
-            }
-
-            // Advanced Filter Panel
-            AnimatedVisibility(visible = showAdvancedFilter) {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    elevation = CardDefaults.cardElevation(4.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceAround
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Advanced Filters", fontWeight = FontWeight.Bold,
-                            color = IMSNavy, fontSize = 14.sp)
-                        Spacer(Modifier.height(10.dp))
-
-                        Text("Category", fontSize = 12.sp, color = IMSGray)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            listOf("All","General","OBC","SC","ST").forEach { cat ->
-                                FilterChip(
-                                    selected = filterCategory == cat,
-                                    onClick = { filterCategory = cat },
-                                    label = { Text(cat, fontSize = 12.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = IMSNavy,
-                                        selectedLabelColor = Color.White,
-                                        labelColor = IMSTextPrimary
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        Text("Sort By", fontSize = 12.sp, color = IMSGray)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                            listOf("Name A-Z","Name Z-A","ID Asc","ID Desc").forEach { sort ->
-                                FilterChip(
-                                    selected = sortBy == sort,
-                                    onClick = { sortBy = sort },
-                                    label = { Text(sort, fontSize = 12.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = IMSNavy,
-                                        selectedLabelColor = Color.White,
-                                        labelColor = IMSTextPrimary
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = {
-                            filterCategory = "All"; filterStatus = "All"
-                            filterBatch = "All"; sortBy = "Name A-Z"
-                        }) {
-                            Text("Clear All Filters", color = IMSRed)
-                        }
-                    }
+                    val active = AppState.students.count { it.status == "Active" }
+                    val former = AppState.students.count { it.status == "Former" }
+                    StudentStatItem("Total", AppState.students.size.toString())
+                    VerticalDivider(modifier = Modifier.height(32.dp), color = IMSLightGray)
+                    StudentStatItem("Active", active.toString(), IMSGreen)
+                    VerticalDivider(modifier = Modifier.height(32.dp), color = IMSLightGray)
+                    StudentStatItem("Former", former.toString(), IMSAmber)
+                    VerticalDivider(modifier = Modifier.height(32.dp), color = IMSLightGray)
+                    StudentStatItem("Batches", MockData.batches.size.toString(), IMSNavy)
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
 
             // Student List
             if (displayedStudents.isEmpty()) {
@@ -243,25 +308,36 @@ fun StudentDetailsScreen(navController: NavController) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    groupedStudents.forEach { (batchId, students) ->
-                        val batchName = batchNames[batchId] ?: batchId
+                    groupedStudents.forEach { (batchId, batchStudents) ->
                         item {
-                            Surface(
-                                color = Color(0xFFE8EAF6),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                            // Batch section header
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFE8EAF6))
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = batchName,
-                                    color = IMSNavy,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(IMSNavy),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(batchId.take(2), color = Color.White,
+                                        fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text("$batchId", fontWeight = FontWeight.Bold,
+                                    color = IMSNavy, fontSize = 15.sp)
+                                Spacer(Modifier.weight(1f))
+                                Text("${batchStudents.size} students",
+                                    color = IMSGray, fontSize = 12.sp)
                             }
                         }
-                        items(students) { student ->
-                            val batchForStudent = batchNames[student.batchId] ?: student.batchId
-                            StudentCard(student, batchForStudent) {
+                        items(batchStudents) { student ->
+                            StudentCard(student) {
                                 navController.navigate("student_profile/${student.id}")
                             }
                         }
@@ -273,21 +349,23 @@ fun StudentDetailsScreen(navController: NavController) {
 }
 
 @Composable
-fun StudentCard(student: com.ims.data.models.Student, batchName: String, onClick: () -> Unit) {
-    val initials = student.name.split(" ").mapNotNull { it.firstOrNull() }.take(2).joinToString("").uppercase()
-
+fun StudentCard(student: com.ims.data.models.Student, onClick: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clickable { onClick() },
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Avatar with initials
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -295,14 +373,55 @@ fun StudentCard(student: com.ims.data.models.Student, batchName: String, onClick
                     .background(IMSNavy),
                 contentAlignment = Alignment.Center
             ) {
-                Text(initials, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    student.name.split(" ")
+                        .mapNotNull { it.firstOrNull()?.toString() }
+                        .take(2).joinToString(""),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
             }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text(student.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = IMSTextPrimary)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("${student.id} • $batchName • ${student.category}", color = IMSGray, fontSize = 12.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(student.name,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = IMSTextPrimary)
+                Text("${student.id} • ${student.batchId}",
+                    color = IMSGray, fontSize = 12.sp)
+                Text(student.email,
+                    color = IMSGray, fontSize = 11.sp)
+            }
+            // Status badge
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = if (student.status == "Active")
+                    Color(0xFFE8F5E9) else Color(0xFFFFF3E0)
+            ) {
+                Text(
+                    student.status,
+                    modifier = Modifier.padding(
+                        horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (student.status == "Active")
+                        IMSGreen else IMSAmber
+                )
             }
         }
+    }
+}
+
+@Composable
+fun StudentStatItem(
+    label: String,
+    value: String,
+    color: Color = IMSTextPrimary
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontWeight = FontWeight.Bold,
+            fontSize = 18.sp, color = color)
+        Text(label, fontSize = 11.sp, color = IMSGray)
     }
 }

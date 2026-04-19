@@ -1,17 +1,14 @@
 package com.ims.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,385 +18,755 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ims.data.AppState
-import com.ims.data.models.Exam
-import com.ims.ui.theme.*
+import androidx.compose.ui.window.Dialog
 import androidx.navigation.NavController
-import com.ims.navigation.Screen
+import com.ims.data.AppState
+import com.ims.data.MockData
 import com.ims.data.models.UserRole
+import com.ims.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExaminationsScreen(navController: NavController) {
-    var sortAscending by remember { mutableStateOf(true) }
-    var selectedFilter by remember { mutableStateOf("All") }
+    val user = AppState.currentUser
+
+    // Filter state
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var selectedBatchFilter by remember { mutableStateOf("All") }
+    var selectedTypeFilter by remember { mutableStateOf("All") }
+    var selectedStatusFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf(0) }
 
-    val filters = listOf("All", "Batch A", "Batch B", "Upcoming", "Completed")
-
-    val exams = remember(selectedFilter, sortAscending, AppState.examResults) {
-        var list = AppState.exams.filter { exam ->
+    // Compute filtered exams
+    val filteredExams = remember(
+        selectedBatchFilter, selectedTypeFilter, selectedStatusFilter,
+        AppState.examResults.size  // recompute when results change
+    ) {
+        AppState.exams.filter { exam ->
+            val batchMatch = selectedBatchFilter == "All" ||
+                exam.batchId == selectedBatchFilter
+            val typeMatch = selectedTypeFilter == "All" ||
+                exam.type == selectedTypeFilter
+    
             val results = AppState.examResults.filter { it.examId == exam.id }
-            val isCompleted = results.isNotEmpty() && results.all { it.marksObtained != null }
-            val isUpcoming = results.isEmpty() || results.any { it.marksObtained == null }
+            val examStatus = when {
+                results.isEmpty() -> "Upcoming"
+                results.all { it.marksObtained != null } -> "Completed"
+                results.any { it.marksObtained != null } -> "Ongoing"
+                else -> "Upcoming"
+            }
+            val statusMatch = selectedStatusFilter == "All" ||
+                selectedStatusFilter == examStatus
+    
+            batchMatch && typeMatch && statusMatch
+        }
+    }
 
-            when (selectedFilter) {
-                "Batch A" -> exam.batchId == "batchA"
-                "Batch B" -> exam.batchId == "batchB"
-                "Upcoming" -> isUpcoming
-                "Completed" -> isCompleted
-                else -> true
+    // Active filters count for badge
+    val activeFiltersCount = listOf(
+        selectedBatchFilter != "All",
+        selectedTypeFilter != "All",
+        selectedStatusFilter != "All"
+    ).count { it }
+
+    // Filter Dialog
+    if (showFilterDialog) {
+        Dialog(onDismissRequest = { showFilterDialog = false }) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Filter Exams", fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp, color = IMSNavy)
+                        TextButton(onClick = {
+                            selectedBatchFilter = "All"
+                            selectedTypeFilter = "All"
+                            selectedStatusFilter = "All"
+                        }) {
+                            Text("Reset", color = IMSRed)
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text("Batch", fontWeight = FontWeight.SemiBold,
+                        color = IMSTextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    // Batch grid — 4 per row
+                    val batchOptions = listOf("All") + MockData.batches.map { it.id }
+                    batchOptions.chunked(4).forEach { rowItems ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            rowItems.forEach { batch ->
+                                FilterChip(
+                                    selected = selectedBatchFilter == batch,
+                                    onClick = { selectedBatchFilter = batch },
+                                    label = { Text(batch, fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
+                                )
+                            }
+                            // fill empty cells in last row
+                            repeat(4 - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text("Exam Type", fontWeight = FontWeight.SemiBold,
+                        color = IMSTextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    val types = listOf("All") + MockData.examTypes
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        types.forEach { type ->
+                            FilterChip(
+                                selected = selectedTypeFilter == type,
+                                onClick = { selectedTypeFilter = type },
+                                label = { Text(type, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IMSNavy,
+                                    selectedLabelColor = Color.White,
+                                    labelColor = IMSTextPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text("Status", fontWeight = FontWeight.SemiBold,
+                        color = IMSTextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("All", "Upcoming", "Ongoing", "Completed").forEach { status ->
+                            FilterChip(
+                                selected = selectedStatusFilter == status,
+                                onClick = { selectedStatusFilter = status },
+                                label = { Text(status, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = IMSNavy,
+                                    selectedLabelColor = Color.White,
+                                    labelColor = IMSTextPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = { showFilterDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
+                    ) {
+                        Text("Apply Filters", color = Color.White,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
-
-        list = if (sortAscending) {
-            list.sortedBy { it.date }
-        } else {
-            list.sortedByDescending { it.date }
-        }
-        list
     }
 
     Scaffold(
-        containerColor = Color.White,
+        containerColor = IMSBackground,
         topBar = {
             TopAppBar(
-                title = { Text("Examinations", color = Color.White) },
+                title = {
+                    Text("Examinations", color = Color.White,
+                        fontWeight = FontWeight.Bold)
+                },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back", tint = Color.White)
                     }
                 },
                 actions = {
-                    IconButton(onClick = { sortAscending = !sortAscending }) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Toggle Sort", tint = Color.White)
+                    // Filter button with badge
+                    BadgedBox(
+                        badge = {
+                            if (activeFiltersCount > 0) {
+                                Badge(containerColor = Color.Red) {
+                                    Text("$activeFiltersCount",
+                                        color = Color.White, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    ) {
+                        IconButton(onClick = { showFilterDialog = true }) {
+                            Icon(Icons.Default.FilterList,
+                                contentDescription = "Filter", tint = Color.White)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = IMSNavy)
             )
         },
         floatingActionButton = {
-            if (AppState.currentUser?.role == UserRole.ADMIN ||
-                AppState.currentUser?.role == UserRole.TEACHER) {
+            if (user?.role == UserRole.ADMIN || user?.role == UserRole.TEACHER) {
                 FloatingActionButton(
                     onClick = { navController.navigate("add_exam") },
                     containerColor = IMSNavy
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Exam", tint = Color.White)
+                    Icon(Icons.Default.Add, contentDescription = "Add Exam",
+                        tint = Color.White)
                 }
             }
         }
     ) { paddingValues ->
-        Column(
+
+        // IMPORTANT: Use LazyColumn for the whole screen so analytics scrolls too
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .background(Color.White)
+                .padding(paddingValues),
+            contentPadding = PaddingValues(bottom = 80.dp)
         ) {
-            // Filter Tabs
-            Row(
+            // Active filter chips display row
+            if (activeFiltersCount > 0) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Filters:", fontSize = 12.sp, color = IMSGray)
+                        if (selectedBatchFilter != "All") {
+                            ActiveFilterChip(selectedBatchFilter) {
+                                selectedBatchFilter = "All"
+                            }
+                        }
+                        if (selectedTypeFilter != "All") {
+                            ActiveFilterChip(selectedTypeFilter) {
+                                selectedTypeFilter = "All"
+                            }
+                        }
+                        if (selectedStatusFilter != "All") {
+                            ActiveFilterChip(selectedStatusFilter) {
+                                selectedStatusFilter = "All"
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tabs
+            item {
+                TabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.White,
+                    contentColor = IMSNavy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = {
+                            Text("Exams",
+                                color = if (selectedTab == 0) IMSNavy else IMSGray,
+                                fontWeight = if (selectedTab == 0)
+                                    FontWeight.Bold else FontWeight.Normal)
+                        }
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = {
+                            Text("Analytics",
+                                color = if (selectedTab == 1) IMSNavy else IMSGray,
+                                fontWeight = if (selectedTab == 1)
+                                    FontWeight.Bold else FontWeight.Normal)
+                        }
+                    )
+                }
+            }
+
+            if (selectedTab == 0) {
+                // EXAMS TAB
+                if (filteredExams.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Default.SearchOff,
+                                contentDescription = null,
+                                tint = IMSGray,
+                                modifier = Modifier.size(48.dp))
+                            Spacer(Modifier.height(12.dp))
+                            Text("No exams found",
+                                color = IMSGray, fontSize = 16.sp)
+                            Text("Try changing your filters",
+                                color = IMSGray, fontSize = 13.sp)
+                        }
+                    }
+                } else {
+                    items(filteredExams) { exam ->
+                        val results = AppState.examResults.filter { it.examId == exam.id }
+                        val status = when {
+                            results.isEmpty() -> "Upcoming"
+                            results.all { it.marksObtained != null } -> "Completed"
+                            results.any { it.marksObtained != null } -> "Ongoing"
+                            else -> "Upcoming"
+                        }
+                        val statusColor = when (status) {
+                            "Completed" -> IMSGreen
+                            "Ongoing" -> IMSAmber
+                            else -> Color(0xFF1565C0)
+                        }
+                        val statusBg = when (status) {
+                            "Completed" -> Color(0xFFE8F5E9)
+                            "Ongoing" -> Color(0xFFFFF8E1)
+                            else -> Color(0xFFE3F2FD)
+                        }
+                    
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(3.dp)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                // Left colored border by type
+                                Box(
+                                    modifier = Modifier
+                                        .width(5.dp)
+                                        .height(130.dp)
+                                        .background(
+                                            when (exam.type) {
+                                                "Mid Semester" -> IMSNavy
+                                                "End Semester" -> Color(0xFFC62828)
+                                                "Quiz 1" -> Color(0xFF2E7D32)
+                                                "Quiz 2" -> Color(0xFFF57F17)
+                                                else -> IMSNavy
+                                            },
+                                            RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+                                        )
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(12.dp)
+                                ) {
+                                    // Title row with type badge and status badge
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text(
+                                            exam.name,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = IMSTextPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        // Status badge
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = statusBg
+                                        ) {
+                                            Text(
+                                                status,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 8.dp, vertical = 3.dp),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = statusColor
+                                            )
+                                        }
+                                    }
+                    
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "${exam.subjectName} • ${exam.batchName}",
+                                        color = IMSTextSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        "Date: ${exam.date} | Max: ${exam.maxMarks} marks",
+                                        color = IMSGray,
+                                        fontSize = 12.sp
+                                    )
+                                    // Show time slot if available
+                                    if (exam.startTime.isNotEmpty() && exam.endTime.isNotEmpty()) {
+                                        Text(
+                                            "🕐 ${exam.startTime} – ${exam.endTime}",
+                                            color = IMSGray,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                    
+                                    // Exam type badge
+                                    Spacer(Modifier.height(4.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = when (exam.type) {
+                                            "Mid Semester" -> Color(0xFFE8EAF6)
+                                            "End Semester" -> Color(0xFFFFEBEE)
+                                            "Quiz 1" -> Color(0xFFE8F5E9)
+                                            "Quiz 2" -> Color(0xFFFFF8E1)
+                                            else -> IMSLightGray
+                                        }
+                                    ) {
+                                        Text(
+                                            exam.type,
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp, vertical = 3.dp),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = when (exam.type) {
+                                                "Mid Semester" -> IMSNavy
+                                                "End Semester" -> IMSRed
+                                                "Quiz 1" -> IMSGreen
+                                                "Quiz 2" -> IMSAmber
+                                                else -> IMSGray
+                                            }
+                                        )
+                                    }
+                    
+                                    Spacer(Modifier.height(6.dp))
+                    
+                                    // Action buttons
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        // Enter Marks: only for Teacher/Admin,
+                                        // only if NOT completed (can still enter if Upcoming or Ongoing)
+                                        val currentUser = AppState.currentUser
+                                        if (currentUser?.role != UserRole.STUDENT) {
+                                            if (status != "Completed") {
+                                                TextButton(
+                                                    onClick = {
+                                                        navController.navigate("enter_marks/${exam.id}")
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        "Enter Marks",
+                                                        color = IMSNavy,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
+                                            } else {
+                                                // Allow editing completed exams too
+                                                TextButton(
+                                                    onClick = {
+                                                        navController.navigate("enter_marks/${exam.id}")
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        "Edit Marks",
+                                                        color = IMSGray,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                navController.navigate("view_results/${exam.id}")
+                                            }
+                                        ) {
+                                            Text(
+                                                "View Results",
+                                                color = IMSNavy,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // ANALYTICS TAB — all items in LazyColumn so scroll works
+                item {
+                    ExamAnalyticsSummary()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = IMSNavy
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = Color.White, fontSize = 12.sp)
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Remove filter",
+                tint = Color.White,
+                modifier = Modifier
+                    .size(14.dp)
+                    .clickable { onRemove() }
+            )
+        }
+    }
+}
+
+@Composable
+fun ExamAnalyticsSummary() {
+    // Aggregate analytics across all exams with results
+    val allResults = AppState.examResults.filter { it.marksObtained != null }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        if (allResults.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Default.BarChart, contentDescription = null,
+                        tint = IMSGray, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("No marks entered yet",
+                        color = IMSGray, fontSize = 15.sp)
+                    Text("Enter marks to see analytics",
+                        color = IMSGray, fontSize = 12.sp)
+                }
+            }
+            return
+        }
+
+        Text("Report Center", fontWeight = FontWeight.Bold,
+            fontSize = 18.sp, color = IMSTextPrimary)
+        Spacer(Modifier.height(4.dp))
+        Text("Across all exams with results",
+            fontSize = 12.sp, color = IMSGray)
+        Spacer(Modifier.height(16.dp))
+
+        // Per-exam analytics
+        AppState.exams.forEach { exam ->
+            val results = AppState.examResults.filter {
+                it.examId == exam.id && it.marksObtained != null
+            }
+            if (results.isEmpty()) return@forEach
+
+            val avg = results.map { it.marksObtained!! }.average()
+            val maxScore = results.maxOf { it.marksObtained!! }
+            val minScore = results.minOf { it.marksObtained!! }
+            val maxM = exam.maxMarks
+            val passCount = results.count {
+                it.marksObtained!! >= (maxM * 0.4).toInt()
+            }
+            val passRatio = passCount.toFloat() / results.size
+            val gpa = (avg / maxM) * 10.0
+            val cgpa = (avg / maxM) * 4.0
+            val letter = when {
+                avg >= maxM * 0.9 -> "A+"
+                avg >= maxM * 0.8 -> "A"
+                avg >= maxM * 0.7 -> "B+"
+                avg >= maxM * 0.6 -> "B"
+                avg >= maxM * 0.5 -> "C"
+                avg >= maxM * 0.4 -> "D"
+                else -> "F"
+            }
+
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(bottom = 16.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(3.dp)
             ) {
-                filters.forEach { filter ->
-                    val isSelected = selectedFilter == filter
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedFilter = filter },
-                        label = { Text(filter) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = IMSNavy,
-                            selectedLabelColor = Color.White,
-                            containerColor = Color.White,
-                            labelColor = IMSNavy
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            borderColor = IMSNavy,
-                            enabled = true,
-                            selected = isSelected
-                        )
-                    )
-                }
-            }
-
-            // Tab Row
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.White,
-                contentColor = IMSNavy
-            ) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 },
-                    text = { Text("Exams", color = if (selectedTab==0) IMSNavy else IMSGray) })
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 },
-                    text = { Text("Analytics", color = if (selectedTab==1) IMSNavy else IMSGray) })
-            }
-
-            when (selectedTab) {
-                0 -> {
-                    // Exam Cards
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(exams) { exam ->
-                            ExamCard(
-                                exam = exam,
-                                onEnterMarks = { navController.navigate("enter_marks/${exam.id}") },
-                                onViewResults = { navController.navigate("view_results/${exam.id}") }
-                            )
-                        }
-                    }
-                }
-                1 -> {
-                    // Analytics Section
-                    if (exams.isNotEmpty()) {
-                        ExamAnalyticsSection(exams.first().id)
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No exams available for analysis", color = IMSGray)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ExamCard(
-    exam: Exam,
-    onEnterMarks: () -> Unit,
-    onViewResults: () -> Unit
-) {
-    val results = AppState.examResults.filter { it.examId == exam.id }
-    val isCompleted = results.isNotEmpty() && results.all { it.marksObtained != null }
-
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(IMSNavy))
-            
-            Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Text(
-                        text = exam.name,
-                        fontWeight = FontWeight.Bold,
-                        color = IMSTextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (isCompleted) {
-                        Surface(
-                            color = Color(0xFFE8F5E9),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = "✓ Completed",
-                                color = Color(0xFF2E7D32),
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-                
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${exam.subjectName} • ${exam.batchName}",
-                    color = IMSTextSecondary,
-                    fontSize = 14.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Date: ${exam.date} | Max Marks: ${exam.maxMarks}",
-                    color = IMSGray,
-                    fontSize = 12.sp
-                )
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    if (AppState.currentUser?.role != UserRole.STUDENT) {
-                        TextButton(onClick = onEnterMarks) {
-                            Text("Enter Marks", color = IMSNavy)
-                        }
-                    }
-                    TextButton(onClick = onViewResults) {
-                        Text("View Results", color = IMSNavy, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ExamAnalyticsSection(examId: String) {
-    val results = AppState.examResults.filter { it.examId == examId
-        && it.marksObtained != null }
-    if (results.isEmpty()) {
-        Text("No results yet to analyze.", color = IMSGray,
-            modifier = Modifier.padding(16.dp))
-        return
-    }
-    val avg = results.map { it.marksObtained!! }.average()
-    val max = results.maxOf { it.marksObtained!! }
-    val min = results.minOf { it.marksObtained!! }
-    val maxM = results.first().maxMarks
-    val passCount = results.count { it.marksObtained!! >= (maxM * 0.4).toInt() }
-
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text("Report Center", fontWeight = FontWeight.Bold,
-            fontSize = 16.sp, color = IMSTextPrimary)
-        Spacer(Modifier.height(12.dp))
-
-        // Stat cards row
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReportStatCard("Average", "%.1f".format(avg), Modifier.weight(1f))
-            ReportStatCard("Highest", max.toString(), Modifier.weight(1f))
-            ReportStatCard("Lowest", min.toString(), Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(12.dp))
-
-        // Pass/Fail bar chart
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(12.dp),
-            elevation = CardDefaults.cardElevation(2.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Pass / Fail Analysis", fontWeight = FontWeight.SemiBold,
-                    color = IMSTextPrimary)
-                Spacer(Modifier.height(12.dp))
-                val passRatio = passCount.toFloat() / results.size
-                val failRatio = 1f - passRatio
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    if (passRatio > 0) {
-                        Box(
-                            modifier = Modifier.weight(passRatio).fillMaxHeight()
-                                .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
-                                .background(IMSGreen),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (passRatio > 0.2f)
-                                Text("$passCount Pass", color = Color.White,
-                                    fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (failRatio > 0) {
-                        Box(
-                            modifier = Modifier.weight(failRatio).fillMaxHeight()
-                                .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
-                                .background(IMSRed),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (failRatio > 0.2f)
-                                Text("${results.size - passCount} Fail",
-                                    color = Color.White, fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Pass rate: ${"%.0f".format(passRatio * 100)}%",
-                    color = IMSGray, fontSize = 12.sp)
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // GPA/CCE/CWA breakdown
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(12.dp),
-            elevation = CardDefaults.cardElevation(2.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Evaluation Methods", fontWeight = FontWeight.SemiBold,
-                    color = IMSTextPrimary)
-                Spacer(Modifier.height(8.dp))
-                val gpa = (avg / maxM) * 10.0
-                val cgpa = (avg / maxM) * 4.0
-                val letter = when {
-                    avg >= maxM * 0.9 -> "A+"
-                    avg >= maxM * 0.8 -> "A"
-                    avg >= maxM * 0.7 -> "B+"
-                    avg >= maxM * 0.6 -> "B"
-                    avg >= maxM * 0.5 -> "C"
-                    avg >= maxM * 0.4 -> "D"
-                    else -> "F"
-                }
-                EvalRow("GPA (0-10)", "%.2f".format(gpa))
-                EvalRow("CGPA (0-4)", "%.2f".format(cgpa))
-                EvalRow("Letter Grade (CCE)", letter)
-                EvalRow("CWA Score", "%.1f%%".format((avg / maxM) * 100))
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Per-student bar chart
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            shape = RoundedCornerShape(12.dp),
-            elevation = CardDefaults.cardElevation(2.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Student Score Distribution",
-                    fontWeight = FontWeight.SemiBold, color = IMSTextPrimary)
-                Spacer(Modifier.height(12.dp))
-                results.forEach { result ->
-                    val ratio = (result.marksObtained ?: 0).toFloat() / maxM
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Header
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 3.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            result.studentName.split(" ").firstOrNull() ?: "",
-                            modifier = Modifier.width(70.dp),
-                            fontSize = 12.sp,
-                            color = IMSTextPrimary
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(IMSLightGray)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(exam.name, fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp, color = IMSTextPrimary)
+                            Text("${exam.batchName} • ${results.size} students",
+                                fontSize = 12.sp, color = IMSGray)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFE8EAF6)
                         ) {
+                            Text(exam.type,
+                                modifier = Modifier.padding(
+                                    horizontal = 8.dp, vertical = 4.dp),
+                                fontSize = 10.sp,
+                                color = IMSNavy,
+                                fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = IMSLightGray)
+                    Spacer(Modifier.height(12.dp))
+
+                    // Stats row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StatBox("Avg", "%.1f".format(avg), Modifier.weight(1f))
+                        StatBox("High", maxScore.toString(), Modifier.weight(1f))
+                        StatBox("Low", minScore.toString(), Modifier.weight(1f))
+                        StatBox("Pass", "$passCount/${results.size}",
+                            Modifier.weight(1f))
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Pass/Fail bar
+                    Text("Pass / Fail", fontSize = 12.sp,
+                        color = IMSGray, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(20.dp),
+                    ) {
+                        if (passRatio > 0f) {
                             Box(
                                 modifier = Modifier
+                                    .weight(passRatio)
                                     .fillMaxHeight()
-                                    .fillMaxWidth(ratio)
+                                    .clip(if (passRatio == 1f)
+                                        RoundedCornerShape(6.dp)
+                                    else RoundedCornerShape(topStart = 6.dp,
+                                        bottomStart = 6.dp))
+                                    .background(IMSGreen),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("$passCount P", color = Color.White,
+                                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        val failCount = results.size - passCount
+                        val failRatio = 1f - passRatio
+                        if (failRatio > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(failRatio)
+                                    .fillMaxHeight()
+                                    .clip(if (failRatio == 1f)
+                                        RoundedCornerShape(6.dp)
+                                    else RoundedCornerShape(topEnd = 6.dp,
+                                        bottomEnd = 6.dp))
+                                    .background(IMSRed),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("$failCount F", color = Color.White,
+                                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Pass rate: ${"%.0f".format(passRatio * 100)}%",
+                        color = IMSGray, fontSize = 11.sp)
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Evaluation Methods
+                    Text("Evaluation", fontSize = 12.sp,
+                        color = IMSGray, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EvalMiniCard("GPA", "%.1f".format(gpa), Modifier.weight(1f))
+                        EvalMiniCard("CGPA", "%.1f".format(cgpa), Modifier.weight(1f))
+                        EvalMiniCard("Grade", letter, Modifier.weight(1f))
+                        EvalMiniCard("CWA",
+                            "${"%.0f".format((avg/maxM)*100)}%",
+                            Modifier.weight(1f))
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Per-student bars
+                    Text("Score Distribution", fontSize = 12.sp,
+                        color = IMSGray, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    results.forEach { result ->
+                        val ratio = (result.marksObtained ?: 0).toFloat() / maxM
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 3.dp)
+                        ) {
+                            Text(
+                                result.studentName.split(" ")
+                                    .firstOrNull() ?: "",
+                                modifier = Modifier.width(65.dp),
+                                fontSize = 12.sp,
+                                color = IMSTextPrimary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(16.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        if (ratio >= 0.4f) IMSNavy else IMSRed
-                                    )
+                                    .background(IMSLightGray)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(ratio)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(
+                                            if (ratio >= 0.4f) IMSNavy else IMSRed
+                                        )
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "${result.marksObtained}/${maxM}",
+                                fontSize = 11.sp,
+                                color = IMSTextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.width(45.dp)
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "${result.marksObtained}",
-                            fontSize = 12.sp,
-                            color = IMSTextPrimary,
-                            fontWeight = FontWeight.Medium
-                        )
                     }
                 }
             }
@@ -408,29 +775,35 @@ fun ExamAnalyticsSection(examId: String) {
 }
 
 @Composable
-fun ReportStatCard(label: String, value: String, modifier: Modifier) {
+fun StatBox(label: String, value: String, modifier: Modifier) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(10.dp)
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EAF6)),
+        shape = RoundedCornerShape(8.dp)
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(8.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = IMSNavy)
-            Text(label, fontSize = 11.sp, color = IMSGray)
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = IMSNavy)
+            Text(label, fontSize = 10.sp, color = IMSGray)
         }
     }
 }
 
 @Composable
-fun EvalRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+fun EvalMiniCard(label: String, value: String, modifier: Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF3F4FF)),
+        shape = RoundedCornerShape(8.dp)
     ) {
-        Text(label, color = IMSTextSecondary, fontSize = 13.sp)
-        Text(value, color = IMSNavy, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Column(
+            modifier = Modifier.padding(6.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = IMSNavy)
+            Text(label, fontSize = 10.sp, color = IMSGray)
+        }
     }
 }

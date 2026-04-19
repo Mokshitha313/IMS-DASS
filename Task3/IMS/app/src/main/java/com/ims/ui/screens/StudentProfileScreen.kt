@@ -108,28 +108,22 @@ fun StudentProfileScreen(
             }
             
             Column(modifier = Modifier.padding(16.dp)) {
-                // Personal Info
-                InfoCard(title = "Personal Information") {
+                // Profile Info
+                InfoCard(title = "Profile Information") {
+                    InfoRow(icon = Icons.Default.Person, tint = IMSNavy, label = "Roll No", value = student.id)
                     InfoRow(icon = Icons.Default.Email, tint = Color(0xFF2196F3), label = "Email", value = student.email)
                     InfoRow(icon = Icons.Default.Phone, tint = Color(0xFF4CAF50), label = "Phone", value = student.phone)
                     InfoRow(icon = Icons.Default.Home, tint = Color(0xFFFF9800), label = "Address", value = student.address)
-                    InfoRow(icon = Icons.Default.Person, tint = IMSNavy, label = "Category", value = student.category)
                     InfoRow(icon = Icons.Default.School, tint = Color(0xFF9C27B0), label = "Previous Education", value = student.previousEducation)
-                }
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // Guardian Info
-                InfoCard(title = "Guardian Information") {
-                    InfoRow(icon = Icons.Default.PersonOutline, tint = Color.Gray, label = "Guardian Name", value = student.guardianName)
-                }
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // Batch Info
-                InfoCard(title = "Batch & Academic Info") {
-                    InfoRow(icon = Icons.Default.Class, tint = IMSNavy, label = "Batch", value = batchName ?: "")
-                    InfoRow(icon = Icons.Default.AccountBalance, tint = Color.Gray, label = "Institution", value = "IIIT Hyderabad")
+                    InfoRow(icon = Icons.Default.PersonOutline, tint = Color.Gray, label = "Guardian", value = student.guardianName)
+                    InfoRow(
+                        icon = Icons.Default.Phone,
+                        tint = Color.Gray,
+                        label = "Guardian Phone",
+                        value = if (student.guardianPhone.isNotBlank()) student.guardianPhone else "Not provided"
+                    )
+                    InfoRow(icon = Icons.Default.Class, tint = IMSNavy, label = "Batch", value = student.batchId)
+                    InfoRow(icon = Icons.Default.Info, tint = if (student.status == "Active") Color(0xFF4CAF50) else Color.Gray, label = "Status", value = student.status)
                 }
                 
                 Spacer(modifier = Modifier.height(16.dp))
