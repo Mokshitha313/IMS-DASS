@@ -95,19 +95,6 @@ fun AddStudentScreen(navController: NavController) {
         ) {
             Spacer(Modifier.height(8.dp))
 
-            // Info card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EAF6)),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(
-                    "Roll number will be auto-generated based on branch.",
-                    modifier = Modifier.padding(12.dp),
-                    fontSize = 13.sp,
-                    color = IMSNavy
-                )
-            }
-
             Field("Full Name *", name, { name = it })
             Field("Phone Number", phone, { phone = it }, KeyboardType.Phone)
             Field("Address", address, { address = it })

@@ -225,21 +225,6 @@ fun AddExamScreen(navController: NavController) {
                 )
             }
 
-            // Duration hint card
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFFE8EAF6)),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Typical durations:", fontSize = 12.sp,
-                        color = IMSNavy, fontWeight = FontWeight.SemiBold)
-                    Text("Quiz 1 / Quiz 2: 30 mins  |  " +
-                        "Mid Sem: 90 mins  |  End Sem: 3 hrs",
-                        fontSize = 12.sp, color = IMSTextSecondary)
-                }
-            }
-
             // Start time field
             IMSTextField(
                 "Start Time *",

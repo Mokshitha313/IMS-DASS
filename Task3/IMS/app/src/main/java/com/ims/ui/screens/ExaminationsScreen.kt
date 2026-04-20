@@ -24,6 +24,42 @@ import com.ims.data.AppState
 import com.ims.data.MockData
 import com.ims.data.models.UserRole
 import com.ims.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.*
+
+fun parseExamDate(dateStr: String): Date? {
+    return try {
+        val formats = listOf(
+            SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH),
+            SimpleDateFormat("d MMM yyyy", Locale.ENGLISH)
+        )
+        formats.firstNotNullOfOrNull { fmt ->
+            try { fmt.parse(dateStr.trim()) } catch (e: Exception) { null }
+        }
+    } catch (e: Exception) { null }
+}
+
+fun getExamStatusByDate(dateStr: String): String {
+    val examDate = parseExamDate(dateStr) ?: return "Upcoming"
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+    val examDay = Calendar.getInstance().apply {
+        time = examDate
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.time
+    return when {
+        examDay.after(today) -> "Upcoming"
+        examDay == today -> "Ongoing"
+        else -> "Completed"
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,13 +84,7 @@ fun ExaminationsScreen(navController: NavController) {
             val typeMatch = selectedTypeFilter == "All" ||
                 exam.type == selectedTypeFilter
     
-            val results = AppState.examResults.filter { it.examId == exam.id }
-            val examStatus = when {
-                results.isEmpty() -> "Upcoming"
-                results.all { it.marksObtained != null } -> "Completed"
-                results.any { it.marksObtained != null } -> "Ongoing"
-                else -> "Upcoming"
-            }
+            val examStatus = getExamStatusByDate(exam.date)
             val statusMatch = selectedStatusFilter == "All" ||
                 selectedStatusFilter == examStatus
     
@@ -153,18 +183,34 @@ fun ExaminationsScreen(navController: NavController) {
                     Text("Status", fontWeight = FontWeight.SemiBold,
                         color = IMSTextSecondary, fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("All", "Upcoming", "Ongoing", "Completed").forEach { status ->
-                            FilterChip(
-                                selected = selectedStatusFilter == status,
-                                onClick = { selectedStatusFilter = status },
-                                label = { Text(status, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = IMSNavy,
-                                    selectedLabelColor = Color.White,
-                                    labelColor = IMSTextPrimary
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("All", "Upcoming").forEach { s ->
+                                FilterChip(
+                                    selected = selectedStatusFilter == s,
+                                    onClick = { selectedStatusFilter = s },
+                                    label = { Text(s, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
                                 )
-                            )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Ongoing", "Completed").forEach { s ->
+                                FilterChip(
+                                    selected = selectedStatusFilter == s,
+                                    onClick = { selectedStatusFilter = s },
+                                    label = { Text(s, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
+                                )
+                            }
                         }
                     }
 
@@ -323,13 +369,7 @@ fun ExaminationsScreen(navController: NavController) {
                     }
                 } else {
                     items(filteredExams) { exam ->
-                        val results = AppState.examResults.filter { it.examId == exam.id }
-                        val status = when {
-                            results.isEmpty() -> "Upcoming"
-                            results.all { it.marksObtained != null } -> "Completed"
-                            results.any { it.marksObtained != null } -> "Ongoing"
-                            else -> "Upcoming"
-                        }
+                        val status = getExamStatusByDate(exam.date)
                         val statusColor = when (status) {
                             "Completed" -> IMSGreen
                             "Ongoing" -> IMSAmber
@@ -456,33 +496,34 @@ fun ExaminationsScreen(navController: NavController) {
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.End
                                     ) {
-                                        // Enter Marks: only for Teacher/Admin,
-                                        // only if NOT completed (can still enter if Upcoming or Ongoing)
                                         val currentUser = AppState.currentUser
                                         if (currentUser?.role != UserRole.STUDENT) {
-                                            if (status != "Completed") {
+                                            if (status == "Completed") {
+                                                // Exam date passed — allow entering/editing marks
                                                 TextButton(
                                                     onClick = {
                                                         navController.navigate("enter_marks/${exam.id}")
                                                     }
                                                 ) {
                                                     Text(
-                                                        "Enter Marks",
+                                                        if (AppState.examResults.filter {
+                                                            it.examId == exam.id
+                                                        }.all { it.marksObtained != null } &&
+                                                        AppState.examResults.any { it.examId == exam.id })
+                                                            "Edit Marks" else "Enter Marks",
                                                         color = IMSNavy,
                                                         fontWeight = FontWeight.Medium
                                                     )
                                                 }
                                             } else {
-                                                // Allow editing completed exams too
+                                                // Upcoming or Ongoing — show disabled button
                                                 TextButton(
-                                                    onClick = {
-                                                        navController.navigate("enter_marks/${exam.id}")
-                                                    }
+                                                    onClick = {},
+                                                    enabled = false
                                                 ) {
                                                     Text(
-                                                        "Edit Marks",
-                                                        color = IMSGray,
-                                                        fontWeight = FontWeight.Medium
+                                                        "Enter Marks",
+                                                        color = IMSGray
                                                     )
                                                 }
                                             }
@@ -498,6 +539,22 @@ fun ExaminationsScreen(navController: NavController) {
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
+                                    }
+                    
+                                    // Info text below disabled button for upcoming/ongoing exams
+                                    if (status != "Completed" &&
+                                        AppState.currentUser?.role != UserRole.STUDENT) {
+                                        Text(
+                                            when (status) {
+                                                "Upcoming" -> "📅 Exam not yet conducted"
+                                                "Ongoing"  -> "🔄 Exam is today"
+                                                else -> ""
+                                            },
+                                            fontSize = 10.sp,
+                                            color = IMSGray,
+                                            modifier = Modifier.padding(end = 8.dp, bottom = 4.dp)
+                                                .align(Alignment.End)
+                                        )
                                     }
                                 }
                             }

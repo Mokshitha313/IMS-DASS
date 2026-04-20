@@ -61,19 +61,19 @@ object MockData {
 
     val exams = listOf(
         Exam("e1", "Mid Semester - Mathematics", "s1", "Mathematics",
-            "CSE", "CSE", "10 May 2025", 100, "Mid Semester",
+            "CSE", "CSE", "10 Mar 2025", 100, "Mid Semester",
             "10:00 AM", "11:00 AM"),
         Exam("e2", "Quiz 1 - Physics", "s2", "Physics",
-            "ECE", "ECE", "12 May 2025", 25, "Quiz 1",
+            "ECE", "ECE", "12 Feb 2025", 25, "Quiz 1",
             "09:00 AM", "09:30 AM"),
         Exam("e3", "End Semester - CS101", "s3", "Computer Science",
-            "CSE", "CSE", "20 May 2025", 100, "End Semester",
+            "CSE", "CSE", "20 Jan 2025", 100, "End Semester",
             "02:00 PM", "05:00 PM"),
         Exam("e4", "Quiz 2 - Chemistry", "s4", "Chemistry",
-            "CSD", "CSD", "15 May 2025", 25, "Quiz 2",
+            "CSD", "CSD", "15 Feb 2025", 25, "Quiz 2",
             "11:00 AM", "11:30 AM"),
         Exam("e5", "Mid Semester - English", "s5", "English",
-            "CSE", "CSE", "08 Apr 2025", 50, "Mid Semester",
+            "CSE", "CSE", "08 Jan 2025", 50, "Mid Semester",
             "08:00 AM", "09:30 AM")
     )
 

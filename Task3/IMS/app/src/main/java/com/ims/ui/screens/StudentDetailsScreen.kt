@@ -136,18 +136,34 @@ fun StudentDetailsScreen(navController: NavController) {
                     Text("Status", fontWeight = FontWeight.SemiBold,
                         color = IMSTextSecondary, fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("All","Active","Former").forEach { status ->
-                            FilterChip(
-                                selected = filterStatus == status,
-                                onClick = { filterStatus = status },
-                                label = { Text(status, fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = IMSNavy,
-                                    selectedLabelColor = Color.White,
-                                    labelColor = IMSTextPrimary
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("All", "Active").forEach { s ->
+                                FilterChip(
+                                    selected = filterStatus == s,
+                                    onClick = { filterStatus = s },
+                                    label = { Text(s, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
                                 )
-                            )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Former").forEach { s ->
+                                FilterChip(
+                                    selected = filterStatus == s,
+                                    onClick = { filterStatus = s },
+                                    label = { Text(s, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
+                                )
+                            }
                         }
                     }
 

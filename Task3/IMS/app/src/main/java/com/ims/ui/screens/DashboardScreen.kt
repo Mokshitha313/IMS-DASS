@@ -38,8 +38,6 @@ fun DashboardScreen(navController: NavController) {
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showManageDialog by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
-    var showNewsOnLogin by remember { mutableStateOf(true) }
-
     // Settings state
     var selectedLanguage by remember { mutableStateOf("English") }
     var selectedCountry by remember { mutableStateOf("India") }
@@ -72,44 +70,6 @@ fun DashboardScreen(navController: NavController) {
             it.name.contains(searchQuery, ignoreCase = true) ||
             it.subjectName.contains(searchQuery, ignoreCase = true)
         }.take(4)
-    }
-
-    if (showNewsOnLogin) {
-        LaunchedEffect(Unit) {
-            // Auto dismiss after showing logic could go here
-        }
-        AlertDialog(
-            onDismissRequest = { showNewsOnLogin = false },
-            title = {
-                Text("📢 Latest News", fontWeight = FontWeight.Bold,
-                    color = IMSNavy, fontSize = 18.sp)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MockData.announcements.forEach { news ->
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFFE8EAF6)),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(news.title, fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp, color = IMSTextPrimary)
-                                Text(news.description, fontSize = 12.sp,
-                                    color = IMSTextSecondary)
-                                Text(news.date, fontSize = 11.sp, color = IMSGray)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showNewsOnLogin = false }) {
-                    Text("Got it", color = IMSNavy, fontWeight = FontWeight.Bold)
-                }
-            },
-            containerColor = Color.White
-        )
     }
 
     if (showSettingsDialog) {
