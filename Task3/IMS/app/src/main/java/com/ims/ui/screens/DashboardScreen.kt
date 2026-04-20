@@ -22,17 +22,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.navigation.NavController
 import com.ims.data.AppState
 import com.ims.data.MockData
 import com.ims.data.models.UserRole
 import com.ims.ui.theme.*
+import androidx.core.content.ContextCompat
+import android.Manifest
+import android.content.pm.PackageManager
+import android.telephony.SmsManager
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(navController: NavController) {
     val user = AppState.currentUser
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var showSearchResults by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -47,6 +56,11 @@ fun DashboardScreen(navController: NavController) {
     var autoUniqueId by remember { mutableStateOf(true) }
     var selectedCgpaScale by remember { mutableStateOf("10 Point") }
     var passMarkPercent by remember { mutableStateOf("40") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* handled on send */ }
 
     // Manage state
     var manageTab by remember { mutableStateOf(0) }
@@ -57,19 +71,69 @@ fun DashboardScreen(navController: NavController) {
         else -> "Good Evening"
     }
 
-    val filteredStudents = remember(searchQuery) {
-        if (searchQuery.length < 2) emptyList()
-        else AppState.students.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-            it.id.contains(searchQuery, ignoreCase = true)
-        }.take(4)
+    val studentMessages = remember { mutableStateListOf<String>() }
+    LaunchedEffect(user?.role) {
+        if (user?.role == UserRole.STUDENT) {
+            val msgs = AppState.consumeMessagesForCurrentStudent()
+            if (msgs.isNotEmpty()) {
+                studentMessages.clear()
+                studentMessages.addAll(msgs.takeLast(5))
+            }
+        }
     }
-    val filteredExams = remember(searchQuery) {
-        if (searchQuery.length < 2) emptyList()
+
+    val trimmedQuery = searchQuery.trim()
+    val filteredStudents = remember(trimmedQuery, user?.role) {
+        if (trimmedQuery.length < 1) emptyList()
+        else AppState.students.filter {
+            it.name.contains(trimmedQuery, ignoreCase = true) ||
+                it.id.contains(trimmedQuery, ignoreCase = true) ||
+                it.email.contains(trimmedQuery, ignoreCase = true)
+        }.let { list ->
+            if (user?.role == UserRole.STUDENT) {
+                val currentStudentId = AppState.currentStudent()?.id
+                if (currentStudentId == null) emptyList()
+                else list.filter { it.id == currentStudentId }
+            } else list
+        }.take(6)
+    }
+    val filteredTeachers = remember(trimmedQuery, user?.role) {
+        if (trimmedQuery.length < 1) emptyList()
+        else MockData.users
+            .filter { it.role == UserRole.TEACHER }
+            .filter {
+                it.name.contains(trimmedQuery, ignoreCase = true) ||
+                    it.email.contains(trimmedQuery, ignoreCase = true)
+            }
+            .take(6)
+    }
+    val filteredCourses = remember(trimmedQuery) {
+        if (trimmedQuery.length < 1) emptyList()
+        else MockData.courses.filter {
+            it.contains(trimmedQuery, ignoreCase = true)
+        }.take(6)
+    }
+    val filteredBatches = remember(trimmedQuery) {
+        if (trimmedQuery.length < 1) emptyList()
+        else MockData.batches.filter {
+            it.id.contains(trimmedQuery, ignoreCase = true) ||
+                it.name.contains(trimmedQuery, ignoreCase = true)
+        }.take(6)
+    }
+    val filteredExams = remember(trimmedQuery) {
+        if (trimmedQuery.length < 1) emptyList()
         else AppState.exams.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-            it.subjectName.contains(searchQuery, ignoreCase = true)
-        }.take(4)
+            it.name.contains(trimmedQuery, ignoreCase = true) ||
+                it.subjectName.contains(trimmedQuery, ignoreCase = true) ||
+                it.batchId.contains(trimmedQuery, ignoreCase = true)
+        }.take(6)
+    }
+    val filteredAnnouncements = remember(trimmedQuery) {
+        if (trimmedQuery.length < 1) emptyList()
+        else MockData.announcements.filter {
+            it.title.contains(trimmedQuery, ignoreCase = true) ||
+                it.description.contains(trimmedQuery, ignoreCase = true)
+        }.take(6)
     }
 
     if (showSettingsDialog) {
@@ -124,102 +188,179 @@ fun DashboardScreen(navController: NavController) {
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = IMSLightGray)
                     Spacer(Modifier.height(12.dp))
-    
-                    // ── GRADING SYSTEM ──
-                    SectionHeader("📊 Grading System")
-                    Spacer(Modifier.height(8.dp))
-    
-                    SettingDropdownRow("Grading Method",
-                        listOf("Marks (0-100)", "GPA (0-10)",
-                               "CGPA (0-4)", "Letter Grade (CCE)"),
-                        selectedGrading) { selectedGrading = it }
-                    Spacer(Modifier.height(6.dp))
-                    SettingDropdownRow("CGPA Scale",
-                        listOf("10 Point", "4 Point"),
-                        selectedCgpaScale) { selectedCgpaScale = it }
-                    Spacer(Modifier.height(8.dp))
-    
-                    // Pass mark as editable field
-                    OutlinedTextField(
-                        value = passMarkPercent,
-                        onValueChange = { if (it.length <= 3) passMarkPercent = it },
-                        label = { Text("Pass Mark %", color = IMSGray) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = IMSTextPrimary,
-                            unfocusedTextColor = IMSTextPrimary,
-                            focusedBorderColor = IMSNavy,
-                            unfocusedBorderColor = IMSGray,
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White,
-                            cursorColor = IMSNavy
-                        )
-                    )
-    
-                    Spacer(Modifier.height(8.dp))
-    
-                    // Auto ID toggle
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-generate Unique IDs",
-                                color = IMSTextPrimary,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp)
-                            Text("Format: 2024101001 (branch-based)",
-                                fontSize = 11.sp, color = IMSGray)
-                        }
-                        Switch(
-                            checked = autoUniqueId,
-                            onCheckedChange = { autoUniqueId = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = IMSNavy)
-                        )
-                    }
-    
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = IMSLightGray)
-                    Spacer(Modifier.height(12.dp))
-    
-                    // ── SMS ALERTS ──
-                    SectionHeader("📱 SMS Module")
-                    Spacer(Modifier.height(8.dp))
-                    var smsGroupMessage by remember { mutableStateOf("") }
-                    var smsSingleRollNo by remember { mutableStateOf("") }
-                    var selectedSmsType by remember { mutableStateOf("Group") }
-    
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Group", "Single").forEach { type ->
-                            FilterChip(
-                                selected = selectedSmsType == type,
-                                onClick = { selectedSmsType = type },
-                                label = { Text(type, fontSize = 13.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = IMSNavy,
-                                    selectedLabelColor = Color.White,
-                                    labelColor = IMSTextPrimary
-                                )
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-    
-                    if (selectedSmsType == "Single") {
+
+                    // ── GRADING SYSTEM ── (hidden for students)
+                    if (user?.role != UserRole.STUDENT) {
+                        SectionHeader("📊 Grading System")
+                        Spacer(Modifier.height(8.dp))
+
+                        SettingDropdownRow(
+                            "Grading Method",
+                            listOf(
+                                "Marks (0-100)",
+                                "GPA (0-10)",
+                                "CGPA (0-4)",
+                                "Letter Grade (CCE)"
+                            ),
+                            selectedGrading
+                        ) { selectedGrading = it }
+                        Spacer(Modifier.height(6.dp))
+                        SettingDropdownRow(
+                            "CGPA Scale",
+                            listOf("10 Point", "4 Point"),
+                            selectedCgpaScale
+                        ) { selectedCgpaScale = it }
+                        Spacer(Modifier.height(8.dp))
+
                         OutlinedTextField(
-                            value = smsSingleRollNo,
-                            onValueChange = { smsSingleRollNo = it },
-                            label = { Text("Roll Number / ID", color = IMSGray) },
+                            value = passMarkPercent,
+                            onValueChange = { if (it.length <= 3) passMarkPercent = it },
+                            label = { Text("Pass Mark %", color = IMSGray) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = IMSTextPrimary,
+                                unfocusedTextColor = IMSTextPrimary,
+                                focusedBorderColor = IMSNavy,
+                                unfocusedBorderColor = IMSGray,
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White,
+                                cursorColor = IMSNavy
+                            )
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Auto-generate Unique IDs",
+                                    color = IMSTextPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    "Format: 2024101001 (branch-based)",
+                                    fontSize = 11.sp,
+                                    color = IMSGray
+                                )
+                            }
+                            Switch(
+                                checked = autoUniqueId,
+                                onCheckedChange = { autoUniqueId = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = IMSNavy
+                                )
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = IMSLightGray)
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    // ── SMS ALERTS ── (Admin only; restored)
+                    if (user?.role == UserRole.ADMIN) {
+                        SectionHeader("📱 SMS Module")
+                        Spacer(Modifier.height(8.dp))
+                        var smsMessage by remember { mutableStateOf("") }
+                        var smsTarget by remember { mutableStateOf("All Students") }
+                        var smsStudentId by remember { mutableStateOf("") }
+                        var smsBatchId by remember { mutableStateOf("CSE") }
+                        var smsTeacherEmail by remember { mutableStateOf("teacher@ims.edu") }
+
+                        val targetOptions = listOf("All Students", "Batch", "Single Student", "Teacher")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            targetOptions.forEach { opt ->
+                                FilterChip(
+                                    selected = smsTarget == opt,
+                                    onClick = { smsTarget = opt },
+                                    label = { Text(opt, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = IMSNavy,
+                                        selectedLabelColor = Color.White,
+                                        labelColor = IMSTextPrimary
+                                    )
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+
+                        if (smsTarget == "Single Student") {
+                            OutlinedTextField(
+                                value = smsStudentId,
+                                onValueChange = { smsStudentId = it },
+                                label = { Text("Student Roll No / ID", color = IMSGray) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = IMSTextPrimary,
+                                    unfocusedTextColor = IMSTextPrimary,
+                                    focusedBorderColor = IMSNavy,
+                                    unfocusedBorderColor = IMSGray,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                )
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+
+                        if (smsTarget == "Batch") {
+                            OutlinedTextField(
+                                value = smsBatchId,
+                                onValueChange = { smsBatchId = it },
+                                label = { Text("Batch ID", color = IMSGray) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = IMSTextPrimary,
+                                    unfocusedTextColor = IMSTextPrimary,
+                                    focusedBorderColor = IMSNavy,
+                                    unfocusedBorderColor = IMSGray,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                )
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+
+                        if (smsTarget == "Teacher") {
+                            OutlinedTextField(
+                                value = smsTeacherEmail,
+                                onValueChange = { smsTeacherEmail = it },
+                                label = { Text("Teacher Email", color = IMSGray) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = IMSTextPrimary,
+                                    unfocusedTextColor = IMSTextPrimary,
+                                    focusedBorderColor = IMSNavy,
+                                    unfocusedBorderColor = IMSGray,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                )
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+
+                        OutlinedTextField(
+                            value = smsMessage,
+                            onValueChange = { smsMessage = it },
+                            label = { Text("Message", color = IMSGray) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(90.dp),
+                            shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = IMSTextPrimary,
                                 unfocusedTextColor = IMSTextPrimary,
@@ -229,45 +370,96 @@ fun DashboardScreen(navController: NavController) {
                                 unfocusedContainerColor = Color.White
                             )
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
+
+                        Button(
+                            onClick = {
+                                if (smsMessage.isBlank()) return@Button
+                                val hasSmsPermission = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.SEND_SMS
+                                ) == PackageManager.PERMISSION_GRANTED
+
+                                if (!hasSmsPermission) {
+                                    smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+                                    return@Button
+                                }
+
+                                val smsManager = context.getSystemService(SmsManager::class.java)
+                                fun sendToNumbers(numbers: List<String>) {
+                                    val phones = numbers.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                                    if (phones.isEmpty()) {
+                                        scope.launch { snackbarHostState.showSnackbar("No phone numbers found") }
+                                        return
+                                    }
+                                    var successCount = 0
+                                    phones.forEach { phone ->
+                                        try {
+                                            smsManager?.sendTextMessage(phone, null, smsMessage, null, null)
+                                            successCount++
+                                        } catch (_: Exception) { }
+                                    }
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("SMS sent to $successCount recipient(s)")
+                                    }
+                                }
+
+                                when (smsTarget) {
+                                    "All Students" -> {
+                                        val phones = AppState.students
+                                            .filter { it.status == "Active" && it.phone.isNotBlank() }
+                                            .map { it.phone }
+                                        sendToNumbers(phones)
+                                    }
+                                    "Batch" -> {
+                                        val phones = AppState.students
+                                            .filter {
+                                                it.status == "Active" &&
+                                                    it.batchId.equals(smsBatchId.trim(), ignoreCase = true) &&
+                                                    it.phone.isNotBlank()
+                                            }
+                                            .map { it.phone }
+                                        sendToNumbers(phones)
+                                    }
+                                    "Single Student" -> {
+                                        val student = AppState.students.find { it.id == smsStudentId.trim() }
+                                        if (student == null) {
+                                            scope.launch { snackbarHostState.showSnackbar("Student not found: $smsStudentId") }
+                                        } else {
+                                            sendToNumbers(listOf(student.phone))
+                                        }
+                                    }
+                                    "Teacher" -> {
+                                        val teacher = MockData.users.firstOrNull {
+                                            it.role == UserRole.TEACHER &&
+                                                it.email.trim().equals(smsTeacherEmail.trim(), ignoreCase = true)
+                                        }
+                                        if (teacher == null) {
+                                            scope.launch { snackbarHostState.showSnackbar("Teacher not found: $smsTeacherEmail") }
+                                        } else {
+                                            // demo app: teachers don't have phone numbers; show success state cleanly
+                                            scope.launch { snackbarHostState.showSnackbar("Teacher SMS not available (no phone in data)") }
+                                        }
+                                    }
+                                }
+
+                                smsMessage = ""
+                                smsStudentId = ""
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
+                        ) {
+                            Icon(Icons.Default.Sms, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Send Alert", color = Color.White)
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = IMSLightGray)
+                        Spacer(Modifier.height(12.dp))
                     }
-    
-                    OutlinedTextField(
-                        value = smsGroupMessage,
-                        onValueChange = { smsGroupMessage = it },
-                        label = {
-                            Text(
-                                if (selectedSmsType == "Group")
-                                    "Message to all students"
-                                else "Message to student",
-                                color = IMSGray)
-                        },
-                        modifier = Modifier.fillMaxWidth().height(90.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = IMSTextPrimary,
-                            unfocusedTextColor = IMSTextPrimary,
-                            focusedBorderColor = IMSNavy,
-                            unfocusedBorderColor = IMSGray,
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = { /* SMS stub */ smsGroupMessage = "" },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = IMSNavy)
-                    ) {
-                        Icon(Icons.Default.Sms, contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Send Alert", color = Color.White)
-                    }
-    
-                    Spacer(Modifier.height(16.dp))
+
                     Button(
                         onClick = { showSettingsDialog = false },
                         modifier = Modifier.fillMaxWidth(),
@@ -282,7 +474,7 @@ fun DashboardScreen(navController: NavController) {
         }
     }
 
-    if (showManageDialog) {
+    if (showManageDialog && user?.role == UserRole.ADMIN) {
         Dialog(onDismissRequest = { showManageDialog = false }) {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -563,6 +755,7 @@ fun DashboardScreen(navController: NavController) {
 
     Scaffold(
         containerColor = IMSBackground,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -656,7 +849,7 @@ fun DashboardScreen(navController: NavController) {
                     colors = CardDefaults.cardColors(containerColor = IMSNavy),
                     elevation = CardDefaults.cardElevation(4.dp)
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             "$greeting, ${user?.name?.split(" ")?.firstOrNull() ?: "User"} 👋",
                             color = Color.White,
@@ -669,13 +862,31 @@ fun DashboardScreen(navController: NavController) {
                             color = Color.White.copy(alpha = 0.8f),
                             fontSize = 13.sp
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            StatChip("${AppState.students.size} Students")
-                            StatChip("${AppState.exams.size} Exams")
-                            StatChip("${MockData.batches.size} Batches")
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+
+            if (user?.role == UserRole.STUDENT && studentMessages.isNotEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(2.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Messages", fontWeight = FontWeight.Bold, color = IMSTextPrimary)
+                            Spacer(Modifier.height(8.dp))
+                            studentMessages.forEach { msg ->
+                                Text("• $msg", color = IMSTextSecondary, fontSize = 12.sp)
+                                Spacer(Modifier.height(4.dp))
+                            }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
 
@@ -686,7 +897,7 @@ fun DashboardScreen(navController: NavController) {
                         value = searchQuery,
                         onValueChange = {
                             searchQuery = it
-                            showSearchResults = it.length >= 2
+                            showSearchResults = it.trim().isNotEmpty()
                         },
                         placeholder = {
                             Text("Search students, exams, modules...",
@@ -719,7 +930,19 @@ fun DashboardScreen(navController: NavController) {
 
                     // Search results dropdown
                     if (showSearchResults &&
-                        (filteredStudents.isNotEmpty() || filteredExams.isNotEmpty())) {
+                        (
+                            (user?.role == UserRole.ADMIN &&
+                                (filteredStudents.isNotEmpty() || filteredTeachers.isNotEmpty() ||
+                                    filteredCourses.isNotEmpty() || filteredBatches.isNotEmpty() ||
+                                    filteredExams.isNotEmpty() || filteredAnnouncements.isNotEmpty())) ||
+                            (user?.role == UserRole.TEACHER &&
+                                (filteredStudents.isNotEmpty() || filteredCourses.isNotEmpty() ||
+                                    filteredBatches.isNotEmpty() || filteredExams.isNotEmpty())) ||
+                            (user?.role == UserRole.STUDENT &&
+                                (filteredCourses.isNotEmpty() || filteredExams.isNotEmpty() ||
+                                    filteredAnnouncements.isNotEmpty()))
+                        )
+                    ) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
@@ -727,7 +950,7 @@ fun DashboardScreen(navController: NavController) {
                             colors = CardDefaults.cardColors(containerColor = Color.White)
                         ) {
                             Column {
-                                if (filteredStudents.isNotEmpty()) {
+                                if (user?.role != UserRole.STUDENT && filteredStudents.isNotEmpty()) {
                                     Text("Students", modifier = Modifier.padding(
                                         start = 16.dp, top = 10.dp, bottom = 4.dp),
                                         fontSize = 11.sp, color = IMSGray,
@@ -771,7 +994,91 @@ fun DashboardScreen(navController: NavController) {
                                         HorizontalDivider(color = IMSLightGray)
                                     }
                                 }
-                                if (filteredExams.isNotEmpty()) {
+                                if (user?.role == UserRole.ADMIN && filteredTeachers.isNotEmpty()) {
+                                    Text("Teachers", modifier = Modifier.padding(
+                                        start = 16.dp, top = 10.dp, bottom = 4.dp),
+                                        fontSize = 11.sp, color = IMSGray,
+                                        fontWeight = FontWeight.SemiBold)
+                                    filteredTeachers.forEach { teacher ->
+                                        ListItem(
+                                            headlineContent = {
+                                                Text(teacher.name, color = IMSTextPrimary,
+                                                    fontWeight = FontWeight.Medium)
+                                            },
+                                            supportingContent = {
+                                                Text(teacher.email, color = IMSGray, fontSize = 12.sp)
+                                            },
+                                            leadingContent = {
+                                                Icon(Icons.Default.School,
+                                                    contentDescription = null, tint = IMSNavy)
+                                            },
+                                            modifier = Modifier.clickable {
+                                                showSearchResults = false
+                                                searchQuery = ""
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("Teacher: ${teacher.name}")
+                                                }
+                                            },
+                                            colors = ListItemDefaults.colors(containerColor = Color.White)
+                                        )
+                                        HorizontalDivider(color = IMSLightGray)
+                                    }
+                                }
+                                if ((user?.role == UserRole.ADMIN || user?.role == UserRole.TEACHER || user?.role == UserRole.STUDENT) &&
+                                    filteredCourses.isNotEmpty()) {
+                                    Text("Courses", modifier = Modifier.padding(
+                                        start = 16.dp, top = 10.dp, bottom = 4.dp),
+                                        fontSize = 11.sp, color = IMSGray,
+                                        fontWeight = FontWeight.SemiBold)
+                                    filteredCourses.forEach { course ->
+                                        ListItem(
+                                            headlineContent = {
+                                                Text(course, color = IMSTextPrimary, fontWeight = FontWeight.Medium)
+                                            },
+                                            supportingContent = {
+                                                Text("Course", color = IMSGray, fontSize = 12.sp)
+                                            },
+                                            leadingContent = {
+                                                Icon(Icons.Default.MenuBook, contentDescription = null, tint = IMSNavy)
+                                            },
+                                            modifier = Modifier.clickable {
+                                                showSearchResults = false
+                                                searchQuery = ""
+                                                scope.launch { snackbarHostState.showSnackbar("Course: $course") }
+                                            },
+                                            colors = ListItemDefaults.colors(containerColor = Color.White)
+                                        )
+                                        HorizontalDivider(color = IMSLightGray)
+                                    }
+                                }
+                                if ((user?.role == UserRole.ADMIN || user?.role == UserRole.TEACHER) &&
+                                    filteredBatches.isNotEmpty()) {
+                                    Text("Batches", modifier = Modifier.padding(
+                                        start = 16.dp, top = 10.dp, bottom = 4.dp),
+                                        fontSize = 11.sp, color = IMSGray,
+                                        fontWeight = FontWeight.SemiBold)
+                                    filteredBatches.forEach { batch ->
+                                        ListItem(
+                                            headlineContent = {
+                                                Text(batch.name, color = IMSTextPrimary, fontWeight = FontWeight.Medium)
+                                            },
+                                            supportingContent = {
+                                                Text(batch.id, color = IMSGray, fontSize = 12.sp)
+                                            },
+                                            leadingContent = {
+                                                Icon(Icons.Default.Groups, contentDescription = null, tint = IMSNavy)
+                                            },
+                                            modifier = Modifier.clickable {
+                                                showSearchResults = false
+                                                searchQuery = ""
+                                                scope.launch { snackbarHostState.showSnackbar("Batch: ${batch.id}") }
+                                            },
+                                            colors = ListItemDefaults.colors(containerColor = Color.White)
+                                        )
+                                        HorizontalDivider(color = IMSLightGray)
+                                    }
+                                }
+                                if (filteredExams.isNotEmpty() && user?.role != UserRole.ADMIN) {
                                     Text("Exams", modifier = Modifier.padding(
                                         start = 16.dp, top = 10.dp, bottom = 4.dp),
                                         fontSize = 11.sp, color = IMSGray,
@@ -801,6 +1108,62 @@ fun DashboardScreen(navController: NavController) {
                                         HorizontalDivider(color = IMSLightGray)
                                     }
                                 }
+                                if (user?.role == UserRole.ADMIN && filteredExams.isNotEmpty()) {
+                                    Text("Exams", modifier = Modifier.padding(
+                                        start = 16.dp, top = 10.dp, bottom = 4.dp),
+                                        fontSize = 11.sp, color = IMSGray,
+                                        fontWeight = FontWeight.SemiBold)
+                                    filteredExams.forEach { exam ->
+                                        ListItem(
+                                            headlineContent = {
+                                                Text(exam.name, color = IMSTextPrimary,
+                                                    fontWeight = FontWeight.Medium)
+                                            },
+                                            supportingContent = {
+                                                Text("${exam.batchName} • ${exam.date}",
+                                                    color = IMSGray, fontSize = 12.sp)
+                                            },
+                                            leadingContent = {
+                                                Icon(Icons.Default.Assignment,
+                                                    contentDescription = null, tint = IMSNavy)
+                                            },
+                                            modifier = Modifier.clickable {
+                                                showSearchResults = false
+                                                searchQuery = ""
+                                                navController.navigate("examinations")
+                                            },
+                                            colors = ListItemDefaults.colors(
+                                                containerColor = Color.White)
+                                        )
+                                        HorizontalDivider(color = IMSLightGray)
+                                    }
+                                }
+                                if (user?.role == UserRole.STUDENT && filteredAnnouncements.isNotEmpty()) {
+                                    Text("Announcements", modifier = Modifier.padding(
+                                        start = 16.dp, top = 10.dp, bottom = 4.dp),
+                                        fontSize = 11.sp, color = IMSGray,
+                                        fontWeight = FontWeight.SemiBold)
+                                    filteredAnnouncements.forEach { a ->
+                                        ListItem(
+                                            headlineContent = {
+                                                Text(a.title, color = IMSTextPrimary, fontWeight = FontWeight.Medium)
+                                            },
+                                            supportingContent = {
+                                                Text(a.date, color = IMSGray, fontSize = 12.sp)
+                                            },
+                                            leadingContent = {
+                                                Icon(Icons.Default.Campaign, contentDescription = null, tint = IMSNavy)
+                                            },
+                                            modifier = Modifier.clickable {
+                                                showSearchResults = false
+                                                searchQuery = ""
+                                                scope.launch { snackbarHostState.showSnackbar(a.title) }
+                                            },
+                                            colors = ListItemDefaults.colors(containerColor = Color.White)
+                                        )
+                                        HorizontalDivider(color = IMSLightGray)
+                                    }
+                                }
                             }
                         }
                     }
@@ -820,17 +1183,18 @@ fun DashboardScreen(navController: NavController) {
                     ) {
                         Text("Modules", fontWeight = FontWeight.Bold,
                             fontSize = 16.sp, color = IMSTextPrimary)
-                        TextButton(onClick = { showManageDialog = true }) {
-                            Text("View All", color = IMSNavy, fontSize = 13.sp)
+                        if (user?.role == UserRole.ADMIN) {
+                            TextButton(onClick = { showManageDialog = true }) {
+                                Text("Manage", color = IMSNavy, fontSize = 13.sp)
+                            }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
 
-                    val modules = listOf(
+                    val studentIdForProfile = AppState.currentStudent()?.id
+                    val baseModules = listOf(
                         ModuleItem(Icons.Default.Assignment, "Examinations",
                             Color(0xFFE8EAF6), IMSNavy, true, "examinations"),
-                        ModuleItem(Icons.Default.Group, "Student Details",
-                            Color(0xFFE3F2FD), Color(0xFF1565C0), true, "student_details"),
                         ModuleItem(Icons.Default.CheckBox, "Attendance",
                             IMSLightGray, IMSGray, false, ""),
                         ModuleItem(Icons.Default.AccountBalance, "Finance",
@@ -844,6 +1208,52 @@ fun DashboardScreen(navController: NavController) {
                         ModuleItem(Icons.Default.Newspaper, "Manage News",
                             IMSLightGray, IMSGray, false, "")
                     )
+                    val modules = when (user?.role) {
+                        UserRole.STUDENT -> {
+                            val profileRoute =
+                                if (!studentIdForProfile.isNullOrBlank())
+                                    "student_profile/$studentIdForProfile"
+                                else ""
+                            listOf(
+                                ModuleItem(
+                                    Icons.Default.AccountCircle,
+                                    "Student Profile",
+                                    Color(0xFFE3F2FD),
+                                    Color(0xFF1565C0),
+                                    profileRoute.isNotEmpty(),
+                                    profileRoute
+                                ),
+                                ModuleItem(
+                                    Icons.Default.Assignment,
+                                    "Examinations",
+                                    Color(0xFFE8EAF6),
+                                    IMSNavy,
+                                    true,
+                                    "examinations"
+                                )
+                            ) + baseModules.drop(1)
+                        }
+                        else -> {
+                            val adminExtra = if (user?.role == UserRole.ADMIN) {
+                                listOf(
+                                    ModuleItem(
+                                        Icons.Default.HowToReg,
+                                        "Admissions",
+                                        Color(0xFFFFF8E1),
+                                        IMSAmber,
+                                        true,
+                                        "admissions"
+                                    )
+                                )
+                            } else emptyList()
+                            listOf(
+                                ModuleItem(Icons.Default.Assignment, "Examinations",
+                                    Color(0xFFE8EAF6), IMSNavy, true, "examinations"),
+                                ModuleItem(Icons.Default.Group, "Student Details",
+                                    Color(0xFFE3F2FD), Color(0xFF1565C0), true, "student_details"),
+                            ) + adminExtra + baseModules.drop(1)
+                        }
+                    }
 
                     // 2-column grid using rows
                     modules.chunked(2).forEach { rowItems ->

@@ -1,10 +1,13 @@
 package com.ims.ui.screens
 
+import android.Manifest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Warning
@@ -13,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -22,11 +26,13 @@ import com.ims.data.AppState
 import com.ims.data.MockData
 import com.ims.data.models.Exam
 import com.ims.ui.theme.*
+import com.ims.utils.SmsNotifier
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddExamScreen(navController: NavController) {
+    val context = LocalContext.current
     var subjectName by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
     var maxMarks by remember { mutableStateOf("") }
@@ -35,6 +41,7 @@ fun AddExamScreen(navController: NavController) {
     var selectedBatchId by remember { mutableStateOf("CSE") }
     var selectedType by remember { mutableStateOf("Mid Semester") }
     var customType by remember { mutableStateOf("") }
+    var applicableGroup by remember { mutableStateOf("All Students") }
 
     var batchDropdownExpanded by remember { mutableStateOf(false) }
     var typeDropdownExpanded by remember { mutableStateOf(false) }
@@ -44,6 +51,21 @@ fun AddExamScreen(navController: NavController) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var pendingSmsExam by remember { mutableStateOf<Exam?>(null) }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val examToSend = pendingSmsExam
+        pendingSmsExam = null
+        if (!granted || examToSend == null) return@rememberLauncherForActivityResult
+        val recipients = AppState.students.filter {
+            it.status == "Active" && it.batchId == examToSend.batchId
+        }
+        val sent = SmsNotifier.sendExamScheduled(context, recipients, examToSend)
+        scope.launch {
+            snackbarHostState.showSnackbar("SMS alerts sent to $sent student(s)")
+        }
+    }
 
     // Check conflicts whenever date/time/batch changes
     fun checkConflicts() {
@@ -247,6 +269,42 @@ fun AddExamScreen(navController: NavController) {
                 placeholder = "e.g. 10:30 AM"
             )
 
+            Spacer(Modifier.height(12.dp))
+
+            // Applicable To section
+            Text("Applicable To", fontSize = 12.sp,
+                color = IMSGray, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val applicableOptions = listOf("All Students", "Re-exam Only", "Makeup Exam")
+                applicableOptions.forEach { option ->
+                    FilterChip(
+                        selected = applicableGroup == option,
+                        onClick = { applicableGroup = option },
+                        label = { Text(option, fontSize = 12.sp) },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White,
+                            selectedContainerColor = IMSNavy,
+                            labelColor = IMSTextPrimary,
+                            selectedLabelColor = Color.White
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = applicableGroup == option,
+                            borderColor = IMSGray,
+                            selectedBorderColor = IMSNavy
+                        )
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
             // Conflict warning
             if (conflictWarning.isNotEmpty()) {
                 Card(
@@ -316,9 +374,23 @@ fun AddExamScreen(navController: NavController) {
                         maxMarks = marks,
                         type = finalType,
                         startTime = startTime.trim(),
-                        endTime = endTime.trim()
+                        endTime = endTime.trim(),
+                        applicableGroup = applicableGroup
                     )
                     AppState.addExam(newExam)
+                    // SMS notification integration (best-effort)
+                    if (SmsNotifier.canSendSms(context)) {
+                        val recipients = AppState.students.filter {
+                            it.status == "Active" && it.batchId == newExam.batchId
+                        }
+                        val sent = SmsNotifier.sendExamScheduled(context, recipients, newExam)
+                        if (sent > 0) {
+                            scope.launch { snackbarHostState.showSnackbar("SMS alerts sent to $sent student(s)") }
+                        }
+                    } else {
+                        pendingSmsExam = newExam
+                        smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+                    }
                     scope.launch {
                         snackbarHostState.showSnackbar("Exam added: $fullName")
                     }

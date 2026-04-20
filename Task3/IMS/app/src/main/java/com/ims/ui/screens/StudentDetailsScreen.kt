@@ -241,8 +241,7 @@ fun StudentDetailsScreen(navController: NavController) {
             )
         },
         floatingActionButton = {
-            if (AppState.currentUser?.role == UserRole.ADMIN ||
-                AppState.currentUser?.role == UserRole.TEACHER) {
+            if (AppState.currentUser?.role == UserRole.ADMIN) {
                 FloatingActionButton(
                     onClick = { navController.navigate("add_student") },
                     containerColor = IMSNavy
@@ -423,6 +422,26 @@ fun StudentCard(student: com.ims.data.models.Student, onClick: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     color = if (student.status == "Active")
                         IMSGreen else IMSAmber
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            val feeStatusColor = when (student.feeStatus) {
+                com.ims.data.models.FeeStatus.PAID -> Color(0xFF4CAF50)
+                com.ims.data.models.FeeStatus.PENDING -> Color(0xFFF44336)
+                com.ims.data.models.FeeStatus.PARTIAL -> Color(0xFFFF9800)
+                com.ims.data.models.FeeStatus.WAIVED -> Color(0xFF2196F3)
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = feeStatusColor.copy(alpha = 0.15f)
+            ) {
+                Text(
+                    student.feeStatus.name,
+                    modifier = Modifier.padding(
+                        horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = feeStatusColor
                 )
             }
         }

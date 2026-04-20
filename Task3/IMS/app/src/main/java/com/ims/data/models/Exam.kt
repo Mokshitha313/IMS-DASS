@@ -11,5 +11,6 @@ data class Exam(
     val maxMarks: Int,
     val type: String,
     val startTime: String = "",
-    val endTime: String = ""
+    val endTime: String = "",
+    val applicableGroup: String = "All Students"
 )

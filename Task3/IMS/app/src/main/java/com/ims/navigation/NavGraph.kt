@@ -1,16 +1,22 @@
 package com.ims.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ims.data.AppState
+import com.ims.data.models.UserRole
 import com.ims.ui.screens.AddExamScreen
 import com.ims.ui.screens.AddStudentScreen
+import com.ims.ui.screens.AdmissionApplyScreen
+import com.ims.ui.screens.AdmissionsManagementScreen
 import com.ims.ui.screens.DashboardScreen
 import com.ims.ui.screens.EnterMarksScreen
 import com.ims.ui.screens.ExaminationsScreen
+import com.ims.ui.screens.ExamQuestionsScreen
 import com.ims.ui.screens.LoginScreen
 import com.ims.ui.screens.StudentDetailsScreen
 import com.ims.ui.screens.StudentProfileScreen
@@ -37,11 +43,28 @@ fun NavGraph() {
         }
 
         composable(
+            route = "exam_questions/{examId}",
+            arguments = listOf(
+                navArgument("examId") { type = NavType.StringType }
+            )
+        ) { back ->
+            ExamQuestionsScreen(
+                navController = navController,
+                examId = back.arguments?.getString("examId") ?: ""
+            )
+        }
+
+        composable(
             route = "enter_marks/{examId}",
             arguments = listOf(navArgument("examId") { type = NavType.StringType })
         ) { backStackEntry ->
             val examId = backStackEntry.arguments?.getString("examId") ?: ""
-            EnterMarksScreen(navController = navController, examId = examId)
+            val role = AppState.currentRole()
+            if (role == UserRole.TEACHER) {
+                EnterMarksScreen(navController = navController, examId = examId)
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            }
         }
 
         composable(
@@ -49,11 +72,21 @@ fun NavGraph() {
             arguments = listOf(navArgument("examId") { type = NavType.StringType })
         ) { backStackEntry ->
             val examId = backStackEntry.arguments?.getString("examId") ?: ""
-            ViewResultsScreen(navController = navController, examId = examId)
+            val role = AppState.currentRole()
+            if (role == UserRole.ADMIN || role == UserRole.TEACHER) {
+                ViewResultsScreen(navController = navController, examId = examId)
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            }
         }
 
         composable("student_details") {
-            StudentDetailsScreen(navController = navController)
+            val role = AppState.currentRole()
+            if (role == UserRole.ADMIN || role == UserRole.TEACHER) {
+                StudentDetailsScreen(navController = navController)
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            }
         }
 
         composable(
@@ -65,11 +98,34 @@ fun NavGraph() {
         }
 
         composable("add_student") {
-            AddStudentScreen(navController = navController)
+            val role = AppState.currentRole()
+            if (role == UserRole.ADMIN) {
+                AddStudentScreen(navController = navController)
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            }
         }
 
         composable("add_exam") {
-            AddExamScreen(navController = navController)
+            val role = AppState.currentRole()
+            if (role == UserRole.ADMIN || role == UserRole.TEACHER) {
+                AddExamScreen(navController = navController)
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            }
+        }
+
+        composable("admission_apply") {
+            AdmissionApplyScreen(navController = navController)
+        }
+
+        composable("admissions") {
+            val role = AppState.currentRole()
+            if (role == UserRole.ADMIN) {
+                AdmissionsManagementScreen(navController = navController)
+            } else {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+            }
         }
     }
 }

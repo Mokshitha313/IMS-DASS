@@ -1,11 +1,14 @@
 package com.ims.ui.screens
 
+import android.Manifest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
@@ -13,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -23,6 +27,7 @@ import com.ims.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.navigation.NavController
+import com.ims.utils.SmsNotifier
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +35,7 @@ fun EnterMarksScreen(
     navController: NavController,
     examId: String
 ) {
+    val context = LocalContext.current
     val exam = AppState.exams.find { it.id == examId } ?: return
     val results = AppState.examResults.filter { it.examId == examId }
     val examStatus = when {
@@ -53,6 +59,22 @@ fun EnterMarksScreen(
     
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    var pendingSmsStudentIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            pendingSmsStudentIds = emptyList()
+            return@rememberLauncherForActivityResult
+        }
+        val ids = pendingSmsStudentIds
+        pendingSmsStudentIds = emptyList()
+        ids.forEach { sid ->
+            val student = AppState.students.find { it.id == sid } ?: return@forEach
+            SmsNotifier.sendResultsPublished(context, student, exam)
+        }
+    }
     
     Scaffold(
         containerColor = Color.White,
@@ -93,13 +115,28 @@ fun EnterMarksScreen(
                                 snackbarHostState.showSnackbar("Please fix errors before saving")
                             }
                         } else {
+                            val updatedStudents = mutableSetOf<String>()
                             results.forEach { result ->
                                 val input = marksMap[result.studentId]
                                 if (!input.isNullOrBlank()) {
                                     val marks = input.toIntOrNull()
                                     if (marks != null) {
                                         AppState.saveMarks(examId, result.studentId, marks)
+                                        updatedStudents.add(result.studentId)
                                     }
+                                }
+                            }
+
+                            // SMS notification integration (best-effort)
+                            if (updatedStudents.isNotEmpty()) {
+                                if (SmsNotifier.canSendSms(context)) {
+                                    updatedStudents.forEach { sid ->
+                                        val student = AppState.students.find { it.id == sid } ?: return@forEach
+                                        SmsNotifier.sendResultsPublished(context, student, exam)
+                                    }
+                                } else {
+                                    pendingSmsStudentIds = updatedStudents.toList()
+                                    smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
                                 }
                             }
                             coroutineScope.launch {

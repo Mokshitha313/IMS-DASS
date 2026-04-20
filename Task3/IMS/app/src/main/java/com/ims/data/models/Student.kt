@@ -10,5 +10,6 @@ data class Student(
     val guardianName: String,
     val guardianPhone: String = "",
     val address: String,
-    val previousEducation: String
+    val previousEducation: String,
+    val feeStatus: FeeStatus = FeeStatus.PENDING
 )

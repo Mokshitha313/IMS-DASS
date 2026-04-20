@@ -19,11 +19,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
 import com.ims.data.AppState
 import com.ims.data.MockData
+import com.ims.data.models.ChartData
+import com.ims.data.models.ExamResult
+import com.ims.data.models.Report
 import com.ims.data.models.UserRole
 import com.ims.ui.theme.*
+import com.ims.utils.ReportCsv
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -65,6 +73,7 @@ fun getExamStatusByDate(dateStr: String): String {
 @Composable
 fun ExaminationsScreen(navController: NavController) {
     val user = AppState.currentUser
+    val context = LocalContext.current
 
     // Filter state
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -72,6 +81,30 @@ fun ExaminationsScreen(navController: NavController) {
     var selectedTypeFilter by remember { mutableStateOf("All") }
     var selectedStatusFilter by remember { mutableStateOf("All") }
     var selectedTab by remember { mutableStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var pendingExportCsv by remember { mutableStateOf<String?>(null) }
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val csv = pendingExportCsv
+        if (uri == null || csv.isNullOrBlank()) {
+            pendingExportCsv = null
+            return@rememberLauncherForActivityResult
+        }
+        try {
+            val resolver = context.contentResolver
+            resolver.openOutputStream(uri, "w")?.use { out ->
+                out.write(csv.toByteArray(Charsets.UTF_8))
+            }
+            scope.launch { snackbarHostState.showSnackbar("Saved CSV to Files") }
+        } catch (e: Exception) {
+            scope.launch { snackbarHostState.showSnackbar("Failed to save CSV: ${e.message}") }
+        } finally {
+            pendingExportCsv = null
+        }
+    }
 
     // Compute filtered exams
     val filteredExams = remember(
@@ -231,6 +264,7 @@ fun ExaminationsScreen(navController: NavController) {
 
     Scaffold(
         containerColor = IMSBackground,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -323,26 +357,35 @@ fun ExaminationsScreen(navController: NavController) {
                     contentColor = IMSNavy,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val showAnalyticsTab = user?.role != UserRole.STUDENT
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         text = {
-                            Text("Exams",
+                            Text(
+                                "Exams",
                                 color = if (selectedTab == 0) IMSNavy else IMSGray,
                                 fontWeight = if (selectedTab == 0)
-                                    FontWeight.Bold else FontWeight.Normal)
+                                    FontWeight.Bold else FontWeight.Normal
+                            )
                         }
                     )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = {
-                            Text("Analytics",
-                                color = if (selectedTab == 1) IMSNavy else IMSGray,
-                                fontWeight = if (selectedTab == 1)
-                                    FontWeight.Bold else FontWeight.Normal)
-                        }
-                    )
+                    if (showAnalyticsTab) {
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            text = {
+                                Text(
+                                    "Analytics",
+                                    color = if (selectedTab == 1) IMSNavy else IMSGray,
+                                    fontWeight = if (selectedTab == 1)
+                                        FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        )
+                    } else {
+                        if (selectedTab != 0) selectedTab = 0
+                    }
                 }
             }
 
@@ -461,32 +504,54 @@ fun ExaminationsScreen(navController: NavController) {
                                         )
                                     }
                     
-                                    // Exam type badge
+                                    // Exam type and applicable group badges
                                     Spacer(Modifier.height(4.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = when (exam.type) {
-                                            "Mid Semester" -> Color(0xFFE8EAF6)
-                                            "End Semester" -> Color(0xFFFFEBEE)
-                                            "Quiz 1" -> Color(0xFFE8F5E9)
-                                            "Quiz 2" -> Color(0xFFFFF8E1)
-                                            else -> IMSLightGray
-                                        }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            exam.type,
-                                            modifier = Modifier.padding(
-                                                horizontal = 8.dp, vertical = 3.dp),
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
                                             color = when (exam.type) {
-                                                "Mid Semester" -> IMSNavy
-                                                "End Semester" -> IMSRed
-                                                "Quiz 1" -> IMSGreen
-                                                "Quiz 2" -> IMSAmber
-                                                else -> IMSGray
+                                                "Mid Semester" -> Color(0xFFE8EAF6)
+                                                "End Semester" -> Color(0xFFFFEBEE)
+                                                "Quiz 1" -> Color(0xFFE8F5E9)
+                                                "Quiz 2" -> Color(0xFFFFF8E1)
+                                                else -> IMSLightGray
                                             }
-                                        )
+                                        ) {
+                                            Text(
+                                                exam.type,
+                                                modifier = Modifier.padding(
+                                                    horizontal = 8.dp, vertical = 3.dp),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = when (exam.type) {
+                                                    "Mid Semester" -> IMSNavy
+                                                    "End Semester" -> IMSRed
+                                                    "Quiz 1" -> IMSGreen
+                                                    "Quiz 2" -> IMSAmber
+                                                    else -> IMSGray
+                                                }
+                                            )
+                                        }
+
+                                        if (exam.applicableGroup != "All Students") {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = Color(0xFFE3F2FD)
+                                            ) {
+                                                Text(
+                                                    exam.applicableGroup,
+                                                    modifier = Modifier.padding(
+                                                        horizontal = 8.dp, vertical = 3.dp),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color(0xFF1565C0)
+                                                )
+                                            }
+                                        }
                                     }
                     
                                     Spacer(Modifier.height(6.dp))
@@ -497,9 +562,41 @@ fun ExaminationsScreen(navController: NavController) {
                                         horizontalArrangement = Arrangement.End
                                     ) {
                                         val currentUser = AppState.currentUser
-                                        if (currentUser?.role != UserRole.STUDENT) {
+                                        if (currentUser?.role == UserRole.STUDENT) {
                                             if (status == "Completed") {
-                                                // Exam date passed — allow entering/editing marks
+                                                TextButton(
+                                                    onClick = {
+                                                        navController.navigate("exam_questions/${exam.id}")
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        "Questions",
+                                                        color = Color(0xFF6A1B9A),
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        } else if (currentUser?.role == UserRole.TEACHER) {
+                                            TextButton(
+                                                onClick = {
+                                                    navController.navigate("exam_questions/${exam.id}")
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Quiz,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF6A1B9A),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(Modifier.width(3.dp))
+                                                Text(
+                                                    "Questions",
+                                                    color = Color(0xFF6A1B9A),
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 13.sp
+                                                )
+                                            }
+                                            if (status == "Completed") {
                                                 TextButton(
                                                     onClick = {
                                                         navController.navigate("enter_marks/${exam.id}")
@@ -516,28 +613,49 @@ fun ExaminationsScreen(navController: NavController) {
                                                     )
                                                 }
                                             } else {
-                                                // Upcoming or Ongoing — show disabled button
-                                                TextButton(
-                                                    onClick = {},
-                                                    enabled = false
-                                                ) {
-                                                    Text(
-                                                        "Enter Marks",
-                                                        color = IMSGray
-                                                    )
+                                                TextButton(onClick = {}, enabled = false) {
+                                                    Text("Enter Marks", color = IMSGray)
                                                 }
                                             }
-                                        }
-                                        TextButton(
-                                            onClick = {
-                                                navController.navigate("view_results/${exam.id}")
+                                            TextButton(
+                                                onClick = { navController.navigate("view_results/${exam.id}") }
+                                            ) {
+                                                Text(
+                                                    "View Results",
+                                                    color = IMSNavy,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
-                                        ) {
-                                            Text(
-                                                "View Results",
-                                                color = IMSNavy,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                        } else {
+                                            // Admin: view-only
+                                            TextButton(
+                                                onClick = {
+                                                    navController.navigate("exam_questions/${exam.id}")
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Quiz,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF6A1B9A),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(Modifier.width(3.dp))
+                                                Text(
+                                                    "Questions",
+                                                    color = Color(0xFF6A1B9A),
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 13.sp
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { navController.navigate("view_results/${exam.id}") }
+                                            ) {
+                                                Text(
+                                                    "View Results",
+                                                    color = IMSNavy,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
                                     }
                     
@@ -564,7 +682,22 @@ fun ExaminationsScreen(navController: NavController) {
             } else {
                 // ANALYTICS TAB — all items in LazyColumn so scroll works
                 item {
-                    ExamAnalyticsSummary()
+                    ExamAnalyticsSummary(
+                        onExportCsv = { exam, results ->
+                            val scoredResults = results.filter { it.marksObtained != null }
+                            if (scoredResults.isEmpty()) {
+                                scope.launch { snackbarHostState.showSnackbar("No scored results to export") }
+                                return@ExamAnalyticsSummary
+                            }
+                            pendingExportCsv = ReportCsv.examResultsCsv(exam, scoredResults)
+                            val safeName = exam.name
+                                .replace(Regex("[^a-zA-Z0-9 _-]"), "")
+                                .trim()
+                                .replace(" ", "_")
+                                .ifBlank { "exam_report" }
+                            createCsvLauncher.launch("${safeName}_${exam.id}.csv")
+                        }
+                    )
                 }
             }
         }
@@ -596,7 +729,9 @@ fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
 }
 
 @Composable
-fun ExamAnalyticsSummary() {
+fun ExamAnalyticsSummary(
+    onExportCsv: (com.ims.data.models.Exam, List<ExamResult>) -> Unit
+) {
     // Aggregate analytics across all exams with results
     val allResults = AppState.examResults.filter { it.marksObtained != null }
 
@@ -629,7 +764,7 @@ fun ExamAnalyticsSummary() {
             return
         }
 
-        Text("Report Center", fontWeight = FontWeight.Bold,
+        Text("Analytics", fontWeight = FontWeight.Bold,
             fontSize = 18.sp, color = IMSTextPrimary)
         Spacer(Modifier.height(4.dp))
         Text("Across all exams with results",
@@ -651,18 +786,6 @@ fun ExamAnalyticsSummary() {
                 it.marksObtained!! >= (maxM * 0.4).toInt()
             }
             val passRatio = passCount.toFloat() / results.size
-            val gpa = (avg / maxM) * 10.0
-            val cgpa = (avg / maxM) * 4.0
-            val letter = when {
-                avg >= maxM * 0.9 -> "A+"
-                avg >= maxM * 0.8 -> "A"
-                avg >= maxM * 0.7 -> "B+"
-                avg >= maxM * 0.6 -> "B"
-                avg >= maxM * 0.5 -> "C"
-                avg >= maxM * 0.4 -> "D"
-                else -> "F"
-            }
-
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -764,22 +887,25 @@ fun ExamAnalyticsSummary() {
                     Spacer(Modifier.height(12.dp))
 
                     // Evaluation Methods
-                    Text("Evaluation", fontSize = 12.sp,
-                        color = IMSGray, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        EvalMiniCard("GPA", "%.1f".format(gpa), Modifier.weight(1f))
-                        EvalMiniCard("CGPA", "%.1f".format(cgpa), Modifier.weight(1f))
-                        EvalMiniCard("Grade", letter, Modifier.weight(1f))
-                        EvalMiniCard("CWA",
-                            "${"%.0f".format((avg/maxM)*100)}%",
-                            Modifier.weight(1f))
+                        TextButton(
+                            onClick = { onExportCsv(exam, results) }
+                        ) {
+                            Icon(
+                                Icons.Default.FileDownload,
+                                contentDescription = null,
+                                tint = IMSNavy,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export CSV", color = IMSNavy, fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     // Per-student bars
                     Text("Score Distribution", fontSize = 12.sp,
@@ -862,5 +988,42 @@ fun EvalMiniCard(label: String, value: String, modifier: Modifier) {
             Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = IMSNavy)
             Text(label, fontSize = 10.sp, color = IMSGray)
         }
+    }
+}
+
+object ReportCenter {
+    fun generateReport(examResults: List<ExamResult>): Report {
+        return Report(
+            reportId = "R-${System.currentTimeMillis()}",
+            type = "Exam Report",
+            generatedAt = Date()
+        )
+    }
+
+    fun getChartData(examResults: List<ExamResult>): ChartData {
+        val grades = listOf("A+", "A", "B+", "B", "C", "D", "F")
+        val values = grades.map { grade ->
+            examResults.count { result ->
+                val marks = result.marksObtained ?: return@count false
+                val percent = marks.toFloat() / result.maxMarks
+                when (grade) {
+                    "A+" -> percent >= 0.9f
+                    "A" -> percent >= 0.8f && percent < 0.9f
+                    "B+" -> percent >= 0.7f && percent < 0.8f
+                    "B" -> percent >= 0.6f && percent < 0.7f
+                    "C" -> percent >= 0.5f && percent < 0.6f
+                    "D" -> percent >= 0.4f && percent < 0.5f
+                    else -> percent < 0.4f
+                }
+            }.toFloat()
+        }
+        return ChartData(labels = grades, values = values, chartType = "Grade Distribution")
+    }
+
+    fun getTopPerformers(examResults: List<ExamResult>): List<ExamResult> {
+        return examResults
+            .filter { it.marksObtained != null }
+            .sortedByDescending { it.marksObtained ?: 0 }
+            .take(3)
     }
 }

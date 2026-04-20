@@ -386,6 +386,17 @@ fun LoginScreen(navController: NavController) {
 
                 var showDemoCredentials by remember { mutableStateOf(false) }
 
+                OutlinedButton(
+                    onClick = { navController.navigate("admission_apply") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.5.dp, IMSNavy)
+                ) {
+                    Text("Apply for Admission", color = IMSNavy, fontWeight = FontWeight.SemiBold)
+                }
+
+                Spacer(Modifier.height(10.dp))
+
                 TextButton(
                     onClick = { showDemoCredentials = !showDemoCredentials },
                     modifier = Modifier.align(Alignment.CenterHorizontally)

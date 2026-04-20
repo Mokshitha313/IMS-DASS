@@ -15,6 +15,23 @@ object AppState {
     val exams: MutableList<Exam> by lazy {
         MockData.exams.toMutableList()
     }
+    val admissionForms: MutableList<AdmissionForm> by lazy {
+        MockData.admissionForms.toMutableList()
+    }
+    val admissionApplications: MutableList<AdmissionApplication> by lazy {
+        mutableListOf()
+    }
+
+    // Simple in-app notifications/messages keyed by studentId or applicantEmail.
+    // This keeps UX consistent without adding push/email infra.
+    val inboxByStudentId: MutableMap<String, MutableList<String>> by lazy {
+        mutableMapOf()
+    }
+    val inboxByEmail: MutableMap<String, MutableList<String>> by lazy {
+        mutableMapOf()
+    }
+    val examQuestions: MutableMap<String, MutableList<Question>> =
+        mutableMapOf()
 
     fun login(email: String, password: String): User? {
         return try {
@@ -44,13 +61,53 @@ object AppState {
 
     fun logout() { currentUser = null }
 
+    fun currentRole(): UserRole? = currentUser?.role
+
+    /**
+     * Best-effort mapping from logged-in STUDENT user to a Student record.
+     * In this mock app, we match by email (case-insensitive).
+     */
+    fun currentStudent(): Student? {
+        val user = currentUser ?: return null
+        if (user.role != UserRole.STUDENT) return null
+        val email = user.email.trim().lowercase()
+        val byEmail = students.firstOrNull { it.email.trim().lowercase() == email }
+        if (byEmail != null) return byEmail
+
+        // Fallbacks for demo data where user email may not match student email
+        val userName = user.name.trim().lowercase()
+        return students.firstOrNull { it.name.trim().lowercase() == userName }
+            ?: students.firstOrNull { it.name.trim().lowercase().contains(userName) }
+    }
+
     fun saveMarks(examId: String, studentId: String, marks: Int) {
+        if (currentRole() != UserRole.TEACHER) return
         val index = examResults.indexOfFirst {
             it.examId == examId && it.studentId == studentId
         }
         if (index >= 0) {
             examResults[index] = examResults[index].copy(marksObtained = marks)
         }
+    }
+
+    fun postMessageToStudent(studentId: String, message: String) {
+        if (message.isBlank()) return
+        inboxByStudentId.getOrPut(studentId) { mutableListOf() }.add(message.trim())
+    }
+
+    fun postMessageToEmail(email: String, message: String) {
+        if (message.isBlank()) return
+        val key = email.trim().lowercase()
+        if (key.isBlank()) return
+        inboxByEmail.getOrPut(key) { mutableListOf() }.add(message.trim())
+    }
+
+    fun consumeMessagesForCurrentStudent(): List<String> {
+        val student = currentStudent() ?: return emptyList()
+        val list = inboxByStudentId[student.id] ?: mutableListOf()
+        if (list.isEmpty()) return emptyList()
+        inboxByStudentId[student.id] = mutableListOf()
+        return list.toList()
     }
 
     // Generate roll number based on branch

@@ -25,6 +25,7 @@ import com.ims.data.AppState
 import com.ims.data.MockData
 import com.ims.ui.theme.*
 import androidx.navigation.NavController
+import com.ims.data.models.UserRole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,9 +33,16 @@ fun StudentProfileScreen(
     navController: NavController,
     studentId: String
 ) {
+    val role = AppState.currentRole()
+    val currentStudentId = AppState.currentStudent()?.id
+    val isStudentSelfView = role == UserRole.STUDENT && currentStudentId == studentId
+    val isStudentUnauthorized = role == UserRole.STUDENT && !isStudentSelfView
     val student = AppState.students.find { it.id == studentId }
     val batchName = MockData.batches.find { it.id == student?.batchId }?.name ?: student?.batchId
     val examResults = AppState.examResults.filter { it.studentId == studentId }
+    val studentExamResults = AppState.examResults.filter {
+        it.studentId == studentId && it.marksObtained != null
+    }
 
     Scaffold(
         containerColor = Color.White,
@@ -50,6 +58,18 @@ fun StudentProfileScreen(
             )
         }
     ) { paddingValues ->
+        if (isStudentUnauthorized) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Not authorized to view this profile", color = IMSRed, fontWeight = FontWeight.Bold)
+            }
+            return@Scaffold
+        }
+
         if (student == null) {
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
                 Text("Student not found", color = IMSRed, fontWeight = FontWeight.Bold)
@@ -104,6 +124,29 @@ fun StudentProfileScreen(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (role != UserRole.STUDENT) {
+                        val feeStatusColor = when (student.feeStatus) {
+                            com.ims.data.models.FeeStatus.PAID -> Color(0xFF4CAF50)
+                            com.ims.data.models.FeeStatus.PENDING -> Color(0xFFF44336)
+                            com.ims.data.models.FeeStatus.PARTIAL -> Color(0xFFFF9800)
+                            com.ims.data.models.FeeStatus.WAIVED -> Color(0xFF2196F3)
+                        }
+                        Surface(
+                            color = feeStatusColor.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, feeStatusColor)
+                        ) {
+                            Text(
+                                text = "Fee Status: ${student.feeStatus}",
+                                color = feeStatusColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
             }
             
@@ -155,7 +198,6 @@ fun StudentProfileScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text("${marks ?: "--"} / ${exam?.maxMarks ?: 100}", color = IMSGray, fontSize = 14.sp)
                                 }
-                                
                                 val chipColor = if (marks == null) Color.Gray else if (isPass) Color(0xFF4CAF50) else Color.Red
                                 val chipText = if (marks == null) "PENDING" else if (isPass) "PASS" else "FAIL"
                                 Surface(
@@ -169,6 +211,123 @@ fun StudentProfileScreen(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         fontWeight = FontWeight.Bold
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (studentExamResults.isNotEmpty() && (role != UserRole.STUDENT || isStudentSelfView)) {
+                    Spacer(Modifier.height(12.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(2.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.BarChart,
+                                    contentDescription = null,
+                                    tint = IMSNavy,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "Academic Overview",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = IMSTextPrimary
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+
+                            val avgPercent = studentExamResults.map { result ->
+                                val maxMarks = if (result.maxMarks <= 0) 1 else result.maxMarks
+                                (result.marksObtained ?: 0).toDouble() / maxMarks
+                            }.average() * 100
+
+                            val passCount = studentExamResults.count {
+                                (it.marksObtained ?: 0) >= (it.maxMarks * 0.4).toInt()
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        "${studentExamResults.size}",
+                                        color = IMSNavy,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 22.sp
+                                    )
+                                    Text("Exams", color = IMSGray, fontSize = 12.sp)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        "${"%.1f".format(avgPercent)}%",
+                                        color = IMSGreen,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 22.sp
+                                    )
+                                    Text("Average", color = IMSGray, fontSize = 12.sp)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        "$passCount/${studentExamResults.size}",
+                                        color = if (passCount == studentExamResults.size) IMSGreen else IMSAmber,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 22.sp
+                                    )
+                                    Text("Passed", color = IMSGray, fontSize = 12.sp)
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider(color = IMSLightGray)
+                            Spacer(Modifier.height(8.dp))
+
+                            studentExamResults.forEach { result ->
+                                val exam = AppState.exams.find { it.id == result.examId }
+                                val maxMarks = if (result.maxMarks <= 0) 1 else result.maxMarks
+                                val marks = result.marksObtained ?: 0
+                                val percent = (marks.toDouble() / maxMarks) * 100
+                                val pass = marks >= (maxMarks * 0.4).toInt()
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            exam?.name ?: result.examId,
+                                            color = IMSTextPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            "$marks / ${result.maxMarks} (${"%.1f".format(percent)}%)",
+                                            color = IMSTextSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (pass) Color(0xFFE8F5E9) else Color(0xFFFFEBEE)
+                                    ) {
+                                        Text(
+                                            if (pass) "PASS" else "FAIL",
+                                            color = if (pass) IMSGreen else IMSRed,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
