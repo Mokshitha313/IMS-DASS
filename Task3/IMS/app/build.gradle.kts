@@ -12,7 +12,7 @@ android {
         applicationId = "com.ims"
         minSdk = 24
         targetSdk = 34
-        buildConfigField("String", "APP_IDENTIFIER", "\"rollnumber1.rollnumber2\"")
+        buildConfigField("String", "APP_IDENTIFIER", "\"2024101059.2024101053\"")
         versionCode = 1
         versionName = "1.0"
 
